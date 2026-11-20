@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import zlib
 import xml.etree.ElementTree as ET
 from datetime import date
 from xml.sax.saxutils import escape
@@ -14,11 +15,19 @@ def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
-def parse(xml: str) -> dict:
-    """Return {'kind': 'urlset'|'index'|'invalid', 'urls': [{loc, lastmod}], 'sitemaps': [...], 'error': ''}."""
+def parse(xml) -> dict:
+    """Return {'kind': 'urlset'|'index'|'feed'|'invalid', 'urls': [{loc, lastmod}], 'sitemaps': [...], 'error': ''}.
+    Accepts text or bytes; gzip-compressed bytes (sitemap.xml.gz) are unpacked."""
     out = {"kind": "invalid", "urls": [], "sitemaps": [], "error": ""}
+    data = xml.encode("utf-8") if isinstance(xml, str) else xml
+    if data[:2] == b"\x1f\x8b":
+        try:
+            data = zlib.decompressobj(16 + zlib.MAX_WBITS).decompress(data)
+        except zlib.error as exc:
+            out["error"] = f"gzip: {exc}"
+            return out
     try:
-        root = ET.fromstring(xml.encode("utf-8"))
+        root = ET.fromstring(data)
     except ET.ParseError as exc:
         out["error"] = str(exc)
         return out
@@ -35,6 +44,20 @@ def parse(xml: str) -> dict:
             for c in node:
                 if _local(c.tag) == "loc" and c.text:
                     out["sitemaps"].append(c.text.strip())
+    elif kind == "rss":
+        out["kind"] = "feed"
+        for item in root.iter():
+            if _local(item.tag) == "item":
+                kids = {_local(c.tag): (c.text or "").strip() for c in item}
+                if kids.get("link"):
+                    out["urls"].append({"loc": kids["link"], "lastmod": ""})
+    elif kind == "feed":
+        out["kind"] = "feed"
+        for entry in root:
+            if _local(entry.tag) == "entry":
+                for c in entry:
+                    if _local(c.tag) == "link" and c.get("href") and c.get("rel", "alternate") == "alternate":
+                        out["urls"].append({"loc": c.get("href"), "lastmod": ""})
     else:
         out["error"] = f"unexpected root element <{kind}>"
     return out

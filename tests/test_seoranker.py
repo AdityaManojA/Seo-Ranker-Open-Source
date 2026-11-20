@@ -295,6 +295,81 @@ class NewFeatureTests(unittest.TestCase):
         self.assertIn("<svg", trend.html(t))
 
 
+class WideRunRegressionTests(unittest.TestCase):
+    """False positives found by auditing 30 public sites."""
+
+    def run_page(self, html, url="https://x.example/p", status=200, **kw):
+        res = Response(url=url, final_url=url, status=status, text=html, size=len(html), headers={}, **kw)
+        return checks.page_checks(res, parse(html, url), is_home=False)
+
+    def test_lowercase_hreflang_is_valid(self):
+        html = ('<html lang="en"><head><link rel="alternate" hreflang="en-gb" href="https://x.example/p">'
+                '<link rel="alternate" hreflang="af-za" href="https://x.example/af/p">'
+                '<link rel="alternate" hreflang="x-default" href="https://x.example/p"></head><body></body></html>')
+        self.assertEqual(self.run_page(html)["hreflang"][0], "pass")
+
+    def test_identical_duplicate_canonicals_are_not_a_failure(self):
+        same = '<link rel="canonical" href="https://x.example/p"><link rel="canonical" href="https://x.example/p">'
+        diff = '<link rel="canonical" href="https://x.example/p"><link rel="canonical" href="https://x.example/q">'
+        self.assertEqual(self.run_page(f"<html><head>{same}</head></html>")["canonical"][0], "pass")
+        self.assertEqual(self.run_page(f"<html><head>{diff}</head></html>")["canonical"][0], "fail")
+
+    def test_rate_limited_page_is_unmeasured(self):
+        out = self.run_page("<html></html>", status=429)
+        self.assertEqual(out["status_ok"][0], "na")
+        self.assertEqual(len(out), 1)
+
+    def test_short_page_without_app_shell_is_not_a_rendering_problem(self):
+        short = '<html><head><script src="/a.js"></script></head><body><p>Essays</p></body></html>'
+        shell = '<html><head><script src="/a.js"></script></head><body><div id="root"></div></body></html>'
+        self.assertEqual(self.run_page(short)["ssr_content"][0], "pass")
+        self.assertEqual(self.run_page(shell)["ssr_content"][0], "fail")
+
+    def test_headings_in_navigation_do_not_break_order(self):
+        html = '<html><body><nav><h2>Contents</h2></nav><main><h1>Title</h1><h2>Part</h2></main></body></html>'
+        self.assertEqual(self.run_page(html)["heading_order"][0], "pass")
+
+    def test_one_stylesheet_is_not_render_blocking(self):
+        html = '<html><head><link rel="stylesheet" href="/a.css"><link rel="stylesheet" href="/b.css"></head></html>'
+        self.assertEqual(self.run_page(html)["render_blocking"][0], "pass")
+        sync = '<html><head>' + '<script src="/s.js"></script>' * 3 + '</head></html>'
+        self.assertEqual(self.run_page(sync)["render_blocking"][0], "fail")
+
+    def test_ttfb_is_used_for_response_time(self):
+        out = self.run_page("<html></html>", elapsed_ms=2500, ttfb_ms=300)
+        self.assertEqual(out["response_time"][0], "pass")
+
+    def test_faq_text_saying_your_business_is_not_a_placeholder(self):
+        faq = {"@type": "Question", "name": "How do I accept payments for your business?",
+               "acceptedAnswer": {"@type": "Answer", "text": "Set up your business account first."}}
+        self.assertEqual(schema.validate([faq])["placeholders"], [])
+        self.assertTrue(schema.validate([{"@type": "Organization", "name": "Your Business Name", "url": "u"}])["placeholders"])
+
+    def test_gzip_and_feed_sitemaps(self):
+        import gzip as gz
+        xml = sitemap.generate(["https://x.example/a"], "2026-01-01")
+        self.assertEqual(sitemap.parse(gz.compress(xml.encode()))["urls"][0]["loc"], "https://x.example/a")
+        rss = '<rss version="2.0"><channel><item><link>https://x.example/post</link></item></channel></rss>'
+        self.assertEqual(sitemap.parse(rss)["kind"], "feed")
+        self.assertEqual(sitemap.parse(rss)["urls"][0]["loc"], "https://x.example/post")
+
+    def test_headlines_on_articles_are_not_business_claims(self):
+        html = ('<html><head><title>The best films of 2026</title><script type="application/ld+json">'
+                '{"@type": "NewsArticle", "headline": "x"}</script></head><body><h1>The best films</h1></body></html>')
+        self.assertNotIn("claims", self.run_page(html, url="https://x.example/culture/best-films"))
+        self.assertEqual(checks.claims(parse("<title>The best way to bake bread</title>", "https://x.example/")), [])
+
+    def test_page_canonicalised_elsewhere_is_not_a_duplicate(self):
+        body = "<p>" + "Same words on both pages about the same product. " * 40 + "</p>"
+        a = f'<html><head><title>Home</title><link rel="canonical" href="https://x.example/"></head><body>{body}</body></html>'
+        b = f'<html><head><title>Home</title><link rel="canonical" href="https://x.example/"></head><body>{body}</body></html>'
+        pages = {u: (Response(url=u, final_url=u, status=200, text=h, size=len(h), headers={}), parse(h, u))
+                 for u, h in (("https://x.example/", a), ("https://x.example/homepage", b))}
+        cross = audit.cross_checks(pages, {}, {"link_checks": 0, "timeout": 5, "delay": 0, "allow_private": True, "start": "https://x.example/"}, False)
+        self.assertNotEqual(cross["unique_titles"][0], "fail")
+        self.assertNotEqual(cross["duplicate_content"][0], "fail")
+
+
 class EndToEndTests(unittest.TestCase):
     """Generate the example site, serve it on localhost, audit it."""
 

@@ -8,7 +8,7 @@ missing API key or an inapplicable check never drags a site down.
 from __future__ import annotations
 
 import re
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 from . import citability, schema
 from .htmlparse import WORD, Page
@@ -146,7 +146,8 @@ SUPERLATIVE = re.compile(
     r"(?<![\w-])(best|#\s?1|no\.?\s?1|number\s+one|top[- ]rated|premier|leading|cheapest|lowest[- ]price|unbeatable|"
     r"world[- ]class|guaranteed|award[- ]winning|most trusted|elite)(?![\w-])", re.I)
 # Phrases where the word is not a claim about the business.
-SUPERLATIVE_OK = re.compile(r"best (practices?|before|wishes|regards|of luck)|best[- ]selling author|at best\b|premier league", re.I)
+SUPERLATIVE_OK = re.compile(r"best (practices?|before|wishes|regards|of luck|way|ways|to|for you|suited|of the|known)|best[- ]selling author|"
+                            r"at best\b|premier league|leading to\b|(is|are|was) guaranteed", re.I)
 
 
 def claims(page: Page) -> list:
@@ -163,8 +164,12 @@ def claims(page: Page) -> list:
     return found
 
 
+APP_SHELL = re.compile(r'<div[^>]+id="(root|app|__next|__nuxt|svelte|q-app)"', re.I)
+
+
 GENERIC_ANCHORS = {"click here", "here", "read more", "learn more", "more", "this", "link", "details", "view more"}
-HREFLANG = re.compile(r"^(x-default|[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|\d{3}))?)$")
+# BCP 47 is case-insensitive, so en-gb and en-GB are the same code.
+HREFLANG = re.compile(r"^(x-default|[a-z]{2,3}(-[a-z]{4})?(-([a-z]{2}|\d{3}))?)$", re.I)
 QUESTION = citability.QUESTION
 
 
@@ -223,6 +228,9 @@ def page_checks(res, page: Page, is_home: bool) -> dict:
     url = res.final_url
     https = url.startswith("https://")
 
+    if res.status == 429:
+        out["status_ok"] = ("na", "rate-limited (HTTP 429): the server asked the crawler to slow down; re-run with a larger --delay")
+        return out
     out["status_ok"] = ("pass", "") if res.status == 200 else ("fail", f"HTTP {res.status or res.error}")
     if res.status != 200:
         return out
@@ -237,8 +245,8 @@ def page_checks(res, page: Page, is_home: bool) -> dict:
     canon = page.canonical
     if not canon_tags:
         out["canonical"] = ("fail", "no canonical tag")
-    elif len(canon_tags) > 1:
-        out["canonical"] = ("fail", f"{len(canon_tags)} canonical tags")
+    elif len({urljoin(url, c.get('href', '')).rstrip('/') for c in canon_tags}) > 1:
+        out["canonical"] = ("fail", f"{len(canon_tags)} canonical tags pointing at different URLs")
     elif not canon_tags[0].get("href", "").startswith(("http://", "https://")):
         out["canonical"] = ("warn", f"relative canonical: {canon_tags[0].get('href')}")
     elif urlsplit(canon).netloc.lower() != urlsplit(url).netloc.lower():
@@ -261,9 +269,12 @@ def page_checks(res, page: Page, is_home: bool) -> dict:
     out["lang"] = ("pass", page.lang) if page.lang else ("fail", "no lang attribute")
 
     words = page.words
-    if words < 50 and page.scripts:
+    # Only blame JavaScript when the page looks like an app shell; a short page with no
+    # sign of client rendering is simply short (word_count covers that).
+    app_shell = bool(APP_SHELL.search(res.text[:200000])) or sum(1 for s in page.scripts if s["src"]) >= 8
+    if words < 50 and app_shell:
         out["ssr_content"] = ("fail", f"only {words} words in the HTML before JavaScript runs")
-    elif words < 150 and len(page.scripts) > 5:
+    elif words < 150 and app_shell:
         out["ssr_content"] = ("warn", f"{words} words in the initial HTML; check that content does not depend on JavaScript")
     else:
         out["ssr_content"] = ("pass", f"{words} words in initial HTML")
@@ -296,12 +307,10 @@ def page_checks(res, page: Page, is_home: bool) -> dict:
     h1s = [h for lvl, h in page.headings if lvl == 1]
     out["h1"] = ("pass", h1s[0][:80]) if len(h1s) == 1 else (("fail", "no H1") if not h1s else ("warn", f"{len(h1s)} H1s"))
     skips, prev = [], 0
-    for lvl, text in page.headings:
+    for lvl, text in [(l, t) for l, t in page.main_headings if t.strip()]:
         if prev and lvl > prev + 1:
             skips.append(f"H{prev} -> H{lvl} at {text[:40]!r}")
         prev = lvl
-    if page.headings and page.headings[0][0] != 1:
-        skips.insert(0, f"first heading is H{page.headings[0][0]} ({page.headings[0][1][:40]!r})")
     out["heading_order"] = ("warn", "; ".join(skips[:3])) if skips else ("pass", "")
 
     # -------- content
@@ -331,7 +340,9 @@ def page_checks(res, page: Page, is_home: bool) -> dict:
         missing = [m for m, ok in (("author", has_author), ("date", has_date)) if not ok]
         out["author_date"] = ("pass", "") if not missing else (("warn" if len(missing) == 1 else "fail"), "missing " + " and ".join(missing))
 
-    if not noindexed:
+    # Headlines on articles are editorial ("The best films of 2026"), not claims about the
+    # business, so the check applies to the business's own pages.
+    if not noindexed and not is_article(page):
         found = claims(page)
         out["claims"] = ("warn", "; ".join(found)) if found else ("pass", "")
 
@@ -368,13 +379,17 @@ def page_checks(res, page: Page, is_home: bool) -> dict:
     out["snippet_controls"] = ("fail", ", ".join(restricted)) if restricted else ("pass", "")
 
     # -------- performance (what can be read from one HTML response)
-    ms = res.elapsed_ms
-    out["response_time"] = (("pass" if ms < 800 else "warn" if ms < 1800 else "fail"), f"{ms} ms from this machine, including download")
+    # Time to first byte, with web.dev's thresholds. Measured from wherever the audit runs,
+    # so distance to the server is included: a hint, not a field measurement.
+    ms = res.ttfb_ms or res.elapsed_ms
+    out["response_time"] = (("pass" if ms < 800 else "warn" if ms < 1800 else "fail"), f"time to first byte {ms} ms from the auditing machine")
     kb = res.size / 1024
     out["html_size"] = (("pass" if kb < 200 else "warn" if kb < 500 else "fail"), f"{kb:.0f} KB")
     blocking = sum(1 for s in page.scripts if s["in_head"] and s["src"] and not s["async"] and not s["defer"] and s["type"] != "module")
-    total = blocking + page.stylesheets_in_head
-    out["render_blocking"] = (("pass" if total <= 3 else "warn" if total <= 6 else "fail"),
+    css = page.stylesheets_in_head
+    # A stylesheet or two is normal; synchronous scripts in <head> are the real cost.
+    status = "fail" if blocking >= 3 or css >= 20 else "warn" if blocking >= 1 or css >= 6 else "pass"
+    out["render_blocking"] = (status,
                               f"{blocking} blocking script(s), {page.stylesheets_in_head} stylesheet(s) in <head>")
     if res.size > 1024:
         enc = res.header("content-encoding")
@@ -386,7 +401,7 @@ def page_checks(res, page: Page, is_home: bool) -> dict:
     # -------- images
     imgs = page.images
     if imgs:
-        no_alt = [i.get("src", "")[:60] for i in imgs if "alt" not in i]
+        no_alt = [(i.get("src") or i.get("data-src") or "(no src)")[:60] for i in imgs if "alt" not in i]
         share = 1 - len(no_alt) / len(imgs)
         out["image_alt"] = (("pass" if share >= 0.95 else "warn" if share >= 0.8 else "fail"), f"{len(no_alt)} of {len(imgs)} without alt" + (": " + ", ".join(no_alt[:3]) if no_alt else ""))
         sized = sum(1 for i in imgs if i.get("width") and i.get("height")) / len(imgs)

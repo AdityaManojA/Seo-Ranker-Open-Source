@@ -2,12 +2,16 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 DATA = json.loads((Path(__file__).parent / "data" / "schema_types.json").read_text(encoding="utf-8"))
 TYPES, RETIRED = DATA["types"], DATA["retired"]
 LOCAL_TYPES = set(DATA["local_business_types"])
-PLACEHOLDERS = ("example.com", "your business", "lorem ipsum", "[your", "{{", "000-000", "123 main st")
+PLACEHOLDERS = ("example.com", "lorem ipsum", "[your", "{{", "000-000", "123 main st", "your business name", "todo")
+# Only identity fields are checked: free text (FAQ answers, descriptions) legitimately says
+# things like "your business".
+IDENTITY_FIELDS = ("name", "legalName", "telephone", "email", "url", "logo", "image", "address", "streetAddress", "sameAs")
 
 
 def type_list(node: dict) -> list:
@@ -59,8 +63,8 @@ def validate(nodes: list) -> dict:
                 result["missing_recommended"].append({"type": label, "properties": rec})
         if (is_local(n) or "Organization" in types) and (n.get("aggregateRating") or n.get("review")):
             result["self_serving_rating"].append(label)
-        blob = json.dumps(n, ensure_ascii=False).lower()
-        hits = [p for p in PLACEHOLDERS if p in blob]
+        blob = json.dumps({k: n[k] for k in IDENTITY_FIELDS if k in n}, ensure_ascii=False).lower()
+        hits = [p for p in PLACEHOLDERS if p in blob and not (p == "todo" and "todo" not in re.findall(r"[a-z]+", blob))]
         if hits:
             result["placeholders"].append({"type": label, "found": hits})
     return result

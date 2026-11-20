@@ -23,6 +23,7 @@ class Page:
     metas: dict = field(default_factory=dict)       # lower-cased name/property -> content (first wins)
     links: list = field(default_factory=list)       # <link> tags as attr dicts
     headings: list = field(default_factory=list)    # (level, text)
+    main_headings: list = field(default_factory=list)  # (level, text) outside nav/header/footer/aside
     anchors: list = field(default_factory=list)     # dicts: href, text, rel, internal
     images: list = field(default_factory=list)      # attr dicts
     scripts: list = field(default_factory=list)     # dicts: src, async, defer, type, in_head
@@ -174,6 +175,7 @@ class _Parser(HTMLParser):
             text = " ".join("".join(self.cap[1]).split())
             self.p.headings.append((self.cap[2], text))
             if not self.boiler:
+                self.p.main_headings.append((self.cap[2], text))
                 self._flush_block()
                 self.block_head = text
             self.cap = None

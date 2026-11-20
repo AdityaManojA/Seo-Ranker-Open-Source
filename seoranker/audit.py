@@ -107,16 +107,28 @@ def site_checks(home_url: str, home_res, home_page, opts: dict) -> tuple[dict, d
     urls, problems, found = [], [], False
     queue = list(candidates[:5])
     seen_maps = set()
+    partial = []
     while queue and len(seen_maps) < 20:
         sm_url = queue.pop(0)
         if sm_url in seen_maps:
             continue
         seen_maps.add(sm_url)
-        sm = fetch(sm_url, **kw)
+        if not sm_url.startswith(("http://", "https://")):
+            problems.append(f"robots.txt Sitemap line is not an absolute URL: {sm_url!r}")
+            continue
+        # The sitemap protocol allows 50 MB uncompressed per file.
+        sm = fetch(sm_url, max_bytes=52 * 1024 * 1024, timeout=max(kw["timeout"], 60), allow_private=kw["allow_private"])
+        if sm.status in (401, 403, 429):
+            partial.append(f"{sm_url} refused this crawler (HTTP {sm.status})")
+            continue
         if not sm.ok:
             problems.append(f"{sm_url}: HTTP {sm.status or sm.error}")
             continue
-        parsed = sitemap_mod.parse(sm.text)
+        if sm.truncated:
+            partial.append(f"{sm_url} is over the 50 MB limit")
+        parsed = sitemap_mod.parse(sm.body or sm.text)
+        if parsed["kind"] == "invalid" and (sm.truncated or not sm.text.strip()):
+            continue
         if parsed["kind"] == "invalid":
             problems.append(f"{sm_url}: {parsed['error']}")
             continue
@@ -124,12 +136,17 @@ def site_checks(home_url: str, home_res, home_page, opts: dict) -> tuple[dict, d
         queue += parsed["sitemaps"]
         urls += parsed["urls"]
     ctx["sitemap_urls"] = [u["loc"] for u in urls]
-    if not found:
+    if not found and partial and not problems:
+        out["sitemap"] = ("na", "; ".join(partial[:2]))
+    elif not found:
         out["sitemap"] = ("fail", "; ".join(problems[:2]) or "no sitemap found")
     else:
-        other_host = sorted({urlsplit(u["loc"]).netloc for u in urls} - {host})
-        if other_host:
-            problems.append(f"lists URLs on {', '.join(other_host[:2])} but the site is served from {host}")
+        # A few URLs on sister subdomains are common in index files; it is a problem when
+        # most of the sitemap names another host (for example the apex while the site is on www).
+        foreign = [u for u in urls if urlsplit(u["loc"]).netloc != host]
+        if urls and len(foreign) / len(urls) > 0.5:
+            other_host = sorted({urlsplit(u["loc"]).netloc for u in foreign})
+            problems.append(f"most URLs are on {', '.join(other_host[:2])} but the site is served from {host}")
         if not robots.sitemaps:
             problems.append("not referenced in robots.txt")
         bad = sitemap_mod.bad_lastmods(urls)
@@ -140,8 +157,14 @@ def site_checks(home_url: str, home_res, home_page, opts: dict) -> tuple[dict, d
         out["sitemap"] = ("pass", f"{len(urls)} URLs") if not problems else ("warn", f"{len(urls)} URLs; " + "; ".join(problems[:3]))
 
     probe = fetch(f"{base}/seo-ranker-404-probe-{uuid.uuid4().hex[:10]}", **kw)
-    out["soft_404"] = ("pass", f"HTTP {probe.status}") if probe.status in (404, 410) else (
-        ("na", probe.error) if probe.error else ("fail", f"a made-up URL returns HTTP {probe.status}"))
+    if probe.error and not probe.status:
+        out["soft_404"] = ("na", probe.error)
+    elif probe.status in (404, 410):
+        out["soft_404"] = ("pass", f"HTTP {probe.status}")
+    elif probe.status >= 400:
+        out["soft_404"] = ("pass", f"HTTP {probe.status} (an error status, though 404 is clearer)")
+    else:
+        out["soft_404"] = ("fail", f"a made-up URL returns HTTP {probe.status}")
 
     wanted = {"strict-transport-security": "HSTS", "x-content-type-options": "X-Content-Type-Options",
               "content-security-policy": "CSP", "referrer-policy": "Referrer-Policy"}
@@ -233,6 +256,9 @@ def cross_checks(pages: dict, ctx: dict, opts: dict, complete: bool) -> dict:
     """Checks that compare pages with each other. pages: {url: (res, page)}."""
     out = {}
     ok = {u: p for u, (r, p) in pages.items() if r.status == 200 and "noindex" not in p.meta("robots").lower()}
+    # A page whose canonical names another URL has already declared itself a duplicate;
+    # comparing it with its target would report the thing it correctly handles.
+    ok = {u: p for u, p in ok.items() if not p.canonical or key(p.canonical) == key(u)}
 
     for cid, getter in (("unique_titles", lambda p: p.title), ("unique_descriptions", lambda p: p.meta("description"))):
         groups = defaultdict(list)
@@ -267,13 +293,18 @@ def cross_checks(pages: dict, ctx: dict, opts: dict, complete: bool) -> dict:
                 sources[a["abs"]].append(u)
                 if key(a["abs"]) not in status and a["abs"] not in unknown:
                     unknown.append(a["abs"])
+    timeouts = 0
     for link in unknown[: opts["link_checks"]]:
+        if timeouts >= 3:
+            break  # the server is not answering; do not spend minutes proving it
         r = fetch(link, method="HEAD", timeout=opts["timeout"], allow_private=opts["allow_private"])
-        if r.status in (405, 501) or (r.error and not r.status):
+        if r.status in (403, 405, 501):
             r = fetch(link, timeout=opts["timeout"], allow_private=opts["allow_private"])
-        status[key(link)] = r.status
+        timeouts = timeouts + 1 if (r.error and not r.status) else 0
+        # 0 (no answer) and 429 (rate limited) say nothing about the link itself.
+        status[key(link)] = None if r.status in (0, 429) else r.status
         time.sleep(opts["delay"])
-    broken = sorted({l for l in sources if status.get(key(l), 200) >= 400 or status.get(key(l), 200) == 0})
+    broken = sorted({l for l in sources if (status.get(key(l)) or 200) >= 400})
     out["broken_links"] = ("pass", f"{len(sources)} internal links checked", []) if not broken else (
         "fail", "; ".join(f"{b} (HTTP {status[key(b)]}, linked from {sources[b][0]})" for b in broken[:5]), broken)
 
@@ -313,6 +344,9 @@ def crawl(start: str, home_res, ctx: dict, opts: dict, log) -> tuple[dict, bool]
             continue
         time.sleep(opts["delay"])
         res = fetch(url, timeout=opts["timeout"], allow_private=opts["allow_private"])
+        if res.retried_after_429:
+            opts["delay"] = min(5.0, max(1.0, opts["delay"] * 2))  # the server asked us to slow down
+            log(f"  rate-limited; waiting {opts['delay']}s between requests from now on")
         if res.error and not res.status:
             log(f"  ! {url}: {res.error}")
             continue
@@ -337,6 +371,9 @@ def run(url: str, **options) -> dict:
     start = normalise(url)
     opts["start"] = start
     home_res = fetch(start, timeout=opts["timeout"], allow_private=opts["allow_private"])
+    if home_res.status in (401, 403, 429) or (home_res.status == 503 and "cloudflare" in home_res.header("server").lower()):
+        raise SystemExit(f"{start} refused this crawler (HTTP {home_res.status}). Many sites block unidentified bots at the "
+                         "firewall. If it is your site, allow the seo-ranker user agent or audit a staging copy.")
     if home_res.error or home_res.status >= 400:
         raise SystemExit(f"Could not fetch {start}: {home_res.error or 'HTTP %s' % home_res.status}")
     home_page = parse(home_res.text, home_res.final_url)
@@ -366,6 +403,15 @@ def run(url: str, **options) -> dict:
     elif opts["local"]:
         site_results["local_schema"] = ("fail", "no LocalBusiness node found on any audited page")
     cross = cross_checks(pages, ctx, opts, complete)
+    # Servers that compress only with brotli send nothing compressed to a client that
+    # cannot decode it (this one). Ask once whether brotli is offered before failing.
+    if any(res.get("compression", ("",))[0] == "fail" for res in per_page.values()):
+        br = fetch(home_res.final_url, method="HEAD", timeout=opts["timeout"], allow_private=opts["allow_private"],
+                   headers={"Accept-Encoding": "br, gzip"})
+        if br.header("content-encoding"):
+            for res in per_page.values():
+                if res.get("compression", ("",))[0] == "fail":
+                    res["compression"] = ("pass", br.header("content-encoding"))
 
     findings, notes = [], {"retired_schema": {}, "schema_recommended": {}}
     for cid, (cat, weight, scope, title, fix) in REGISTRY.items():

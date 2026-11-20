@@ -85,10 +85,9 @@
       ]
     },
     "WebPage": {
-      "required": [
-        "name"
-      ],
+      "required": [],
       "recommended": [
+        "name",
         "url",
         "isPartOf",
         "dateModified",
