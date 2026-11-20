@@ -94,6 +94,36 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(v["self_serving_rating"], ["Dentist"])
 
 
+class RegressionTests(unittest.TestCase):
+    """False positives found by auditing real sites."""
+
+    def test_catalogue_offer_needs_no_price(self):
+        catalogue = {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "CRM build"}}
+        self.assertEqual(schema.validate([catalogue])["missing_required"], [])
+        self.assertEqual(schema.validate([{"@type": "Offer", "url": "u"}])["missing_required"][0]["properties"], ["price", "priceCurrency"])
+
+    def test_service_area_business_needs_no_street_or_map(self):
+        node = {"@type": "ProfessionalService", "name": "Dev", "telephone": "+91 99999 00000",
+                "address": {"@type": "PostalAddress", "addressLocality": "Thrissur"}, "areaServed": [{"@type": "City", "name": "Kochi"}]}
+        html = f'<html><body><p>Dev, Thrissur. 99999 00000</p><script type="application/ld+json">{json.dumps(node)}</script></body></html>'
+        out = checks.local_checks(parse(html, "https://x.example/"))
+        self.assertEqual(out["local_schema"][0], "warn")           # only opening hours missing
+        self.assertIn("opening hours", out["local_schema"][1])
+        self.assertNotIn("address", out["local_schema"][1].replace("service-area", ""))
+        self.assertEqual(out["map_link"][0], "na")
+        self.assertNotIn("geo_precision", out)
+
+
+    def test_technical_vocabulary_alone_does_not_fail_readability(self):
+        jargon = "Kubernetes orchestrates containerised infrastructure automatically. Observability instrumentation aggregates distributed telemetry continuously. "
+        run_on = ("Kubernetes orchestrates containerised infrastructure automatically and observability instrumentation aggregates distributed telemetry "
+                  "continuously while authentication middleware validates cryptographic credentials asynchronously across heterogeneous environments. ")
+        for text, expected in ((jargon * 12, "warn"), (run_on * 6, "fail")):
+            html = f'<html lang="en"><head><title>t</title></head><body><p>{text}</p></body></html>'
+            res = Response(url="https://x.example/p", final_url="https://x.example/p", status=200, text=html, size=len(html), headers={})
+            self.assertEqual(checks.page_checks(res, parse(html, res.final_url), is_home=False)["readability"][0], expected)
+
+
 class CitabilityTests(unittest.TestCase):
     def test_direct_answer_beats_vague_passage(self):
         good = citability.score_passage("How much does a loaf cost?", "A country loaf is priced at 220 rupees and weighs about 750 grams. "

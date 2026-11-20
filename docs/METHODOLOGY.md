@@ -51,7 +51,7 @@ is that they are fixed, visible in `seoranker/checks.py`, and applied by code.
 | Title | 15-60 characters | Convention. Google truncates by pixel width, roughly 600 px; 60 characters is the usual safe proxy |
 | Meta description | 70-160 characters | Convention, same reason. Not a ranking factor |
 | Word count | 300 pass, 150 warn | A floor to catch empty pages, not a target. Google states no minimum |
-| Readability | Flesch reading ease 50 | Flesch 1948 formula, English only; skipped for other languages |
+| Readability | Flesch reading ease 50; fails only below 30 with sentences averaging over 20 words | Flesch 1948 formula, English only; skipped for other languages. Technical vocabulary lowers the score without making text badly written, so short sentences cap the result at a warning |
 | Near-duplicate | Jaccard over 0.8 on 5-word shingles | Standard near-duplicate detection |
 | robots.txt | Longest match wins, Allow wins ties, case-insensitive agents, grouped agents | RFC 9309 |
 | Sitemap | W3C datetime `lastmod`; no `priority` or `changefreq` generated | sitemaps.org; Google documents ignoring both |

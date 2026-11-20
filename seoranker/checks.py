@@ -154,6 +154,13 @@ def syllables(word: str) -> int:
     return max(1, n)
 
 
+def sentence_length(lines: list) -> float:
+    """Mean words per sentence over prose blocks."""
+    prose = [l for l in lines if len(WORD.findall(l)) >= 6]
+    sentences = sum(max(1, len(re.findall(r"[.!?]+(?:\s|$)", l))) for l in prose)
+    return len(WORD.findall(" ".join(prose))) / sentences if sentences else 0.0
+
+
 def flesch(lines: list) -> float | None:
     """Flesch reading ease over prose only: headings, buttons and list stubs (blocks
     under six words) are not sentences and would skew the average."""
@@ -278,8 +285,16 @@ def page_checks(res, page: Page, is_home: bool) -> dict:
         out["word_count"] = ("pass", f"{words} words") if words >= 300 else (("warn" if words >= 150 else "fail"), f"{words} words")
     if page.lang.lower().startswith("en") or not page.lang:
         f = flesch(page.main_lines)
-        out["readability"] = ("na", "too little text") if f is None else (
-            ("pass" if f >= 50 else "warn" if f >= 30 else "fail"), f"Flesch reading ease {f:.0f}")
+        if f is None:
+            out["readability"] = ("na", "too little text")
+        else:
+            # Flesch falls with long sentences and with long words. A writer controls the
+            # first; the second follows from the subject (technical or medical copy). So a
+            # low score with short sentences is a warning, never a failure.
+            avg = sentence_length(page.main_lines)
+            status = "pass" if f >= 50 else "warn" if (f >= 30 or avg <= 20) else "fail"
+            out["readability"] = (status, f"Flesch reading ease {f:.0f}, {avg:.0f} words per sentence"
+                                  + ("; low because of long words, not long sentences" if f < 30 and avg <= 20 else ""))
     else:
         out["readability"] = ("na", f"formula is English-only (page is {page.lang})")
     if is_article(page):
@@ -388,11 +403,20 @@ def local_checks(page: Page) -> dict:
     if not node:
         return out
     addr = node.get("address") if isinstance(node.get("address"), dict) else {}
-    missing = [p for p, ok in (("address", bool(addr.get("streetAddress") and addr.get("addressLocality"))),
-                               ("telephone", bool(node.get("telephone"))), ("geo", bool(node.get("geo"))),
-                               ("opening hours", bool(node.get("openingHoursSpecification") or node.get("openingHours")))) if not ok]
-    out["local_schema"] = ("pass", "/".join(schema.type_list(node))) if not missing else (
-        "fail" if "address" in missing or len(missing) >= 3 else "warn", "missing " + ", ".join(missing))
+    # A service-area business (goes to its customers, publishes no street address) is valid:
+    # it needs a locality and areaServed instead of a street, coordinates and a map pin.
+    service_area = bool(node.get("areaServed")) and not addr.get("streetAddress")
+    if service_area:
+        required = (("address locality", bool(addr.get("addressLocality"))), ("telephone", bool(node.get("telephone"))),
+                    ("opening hours", bool(node.get("openingHoursSpecification") or node.get("openingHours"))))
+    else:
+        required = (("address", bool(addr.get("streetAddress") and addr.get("addressLocality"))),
+                    ("telephone", bool(node.get("telephone"))), ("geo", bool(node.get("geo"))),
+                    ("opening hours", bool(node.get("openingHoursSpecification") or node.get("openingHours"))))
+    missing = [p for p, ok in required if not ok]
+    label = "/".join(schema.type_list(node)) + (" (service-area business)" if service_area else "")
+    out["local_schema"] = ("pass", label) if not missing else (
+        "fail" if "address" in missing or len(missing) >= 3 else "warn", "missing " + ", ".join(missing) + (" (service-area business)" if service_area else ""))
     text = page.text
     phone = digits(str(node.get("telephone", "")))[-10:]
     checks = []
@@ -410,7 +434,7 @@ def local_checks(page: Page) -> dict:
     out["tel_link"] = ("pass", "") if any(a["href"].startswith("tel:") for a in page.anchors) else ("warn", "no tel: link")
     maps = node.get("hasMap") or any(re.search(r"(google\.[a-z.]+/maps|maps\.app\.goo\.gl|goo\.gl/maps|maps\.apple\.com|openstreetmap\.org)", u)
                                      for u in [a["href"] for a in page.anchors] + page.iframes)
-    out["map_link"] = ("pass", "") if maps else ("warn", "no map link, embed or hasMap")
+    out["map_link"] = ("pass", "") if maps else (("na", "service-area business: no premises to map") if service_area else ("warn", "no map link, embed or hasMap"))
     geo = node.get("geo") if isinstance(node.get("geo"), dict) else None
     if geo:
         dec = min(len(str(geo.get(k, "")).partition(".")[2]) for k in ("latitude", "longitude"))

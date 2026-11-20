@@ -55,7 +55,10 @@ def site_checks(home_url: str, home_res, home_page, opts: dict) -> tuple[dict, d
     alt_host = host[4:] if host.startswith("www.") else "www." + host
     if host.count(".") >= 1 and not re.fullmatch(r"[\d.:]+|localhost(:\d+)?", host):
         alt = fetch(f"https://{alt_host}/", **kw)
-        if alt.error:
+        if alt.error and not host.startswith("www.") and host.count(".") >= 2:
+            # a subdomain such as name.web.app or shop.example.com has no www twin to consolidate
+            out["host_consolidation"] = ("na", f"{host} is a subdomain; no www variant exists")
+        elif alt.error:
             out["host_consolidation"] = ("warn", f"{alt_host} does not load ({alt.error[:80]}); links to it will fail")
         elif urlsplit(alt.final_url).netloc == host:
             out["host_consolidation"] = ("pass", f"{alt_host} redirects to {host}")

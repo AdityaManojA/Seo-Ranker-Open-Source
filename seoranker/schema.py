@@ -44,6 +44,8 @@ def validate(nodes: list) -> dict:
             if t in RETIRED:
                 result["retired"].append({"type": t, "note": RETIRED[t]})
         spec = spec_for(n)
+        if "Offer" in types and n.get("itemOffered") and _empty(n.get("price")):
+            spec = None  # an OfferCatalog entry lists a service; only a priced offer needs price fields
         if spec:
             miss = [p for p in spec["required"] if _empty(n.get(p))]
             if miss:
