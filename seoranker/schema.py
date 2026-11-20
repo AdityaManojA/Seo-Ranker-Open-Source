@@ -48,6 +48,8 @@ def validate(nodes: list) -> dict:
             spec = None  # an OfferCatalog entry lists a service; only a priced offer needs price fields
         if spec:
             miss = [p for p in spec["required"] if _empty(n.get(p))]
+            miss += [" or ".join(group) for group in spec.get("required_one_of", [])
+                     if all(_empty(n.get(p)) for p in group)]
             if miss:
                 result["missing_required"].append({"type": label, "properties": miss})
             rec = [p for p in spec["recommended"] if _empty(n.get(p))]

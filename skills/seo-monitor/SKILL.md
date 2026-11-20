@@ -28,6 +28,28 @@ python run.py drift compare baseline.json audit.json --fail-on-regression
 The checks that most deserve a hard gate are the ones that remove a site from search:
 `indexable`, `robots_txt`, `canonical`, `status_ok`, `soft_404`.
 
+## Score history
+
+Keep every audit in dated folders and chart them:
+
+```
+python "${CLAUDE_PLUGIN_ROOT}/run.py" trend seo-out --format html --out seo-out/trend.html
+```
+
+## Search Console
+
+```
+python "${CLAUDE_PLUGIN_ROOT}/run.py" gsc report sc-domain:example.com --days 28
+python "${CLAUDE_PLUGIN_ROOT}/run.py" gsc inspect sc-domain:example.com --url https://example.com/page
+```
+
+Needs `GSC_ACCESS_TOKEN` (an OAuth token with the `webmasters.readonly` scope, for example
+from `gcloud auth application-default print-access-token` after logging in with that
+scope). Without a token, `gsc report --rows export.json` analyses an exported list of
+rows. The report lists quick wins (positions 4-20 with demand), page-one queries with
+unusually low click-through, and queries split across several pages. The user sets the
+token in their own environment; never ask them to paste it into the chat.
+
 ## What really crawls the site
 
 ```

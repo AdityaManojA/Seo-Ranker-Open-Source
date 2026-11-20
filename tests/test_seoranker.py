@@ -8,7 +8,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from seoranker import audit, checks, citability, drift, geogrid, keywords, llmstxt, local, logs, pagegen, robots, schema, sitemap
+from seoranker import audit, checks, citability, drift, fix, geogrid, gsc, keywords, llmstxt, local, logs, pagegen, render, robots, schema, sitemap, trend
 from seoranker.fetch import Response
 from seoranker.htmlparse import parse
 
@@ -89,7 +89,7 @@ class SchemaTests(unittest.TestCase):
     def test_missing_required_retired_and_self_serving(self):
         v = schema.validate([{"@type": "Product"}, {"@type": "HowTo", "name": "x"},
                              {"@type": "Dentist", "name": "D", "address": "1 St", "aggregateRating": {"@type": "AggregateRating", "ratingValue": 5}}])
-        self.assertEqual(v["missing_required"][0]["properties"], ["name"])
+        self.assertEqual(v["missing_required"][0]["properties"], ["name", "offers or review or aggregateRating"])
         self.assertEqual(v["retired"][0]["type"], "HowTo")
         self.assertEqual(v["self_serving_rating"], ["Dentist"])
 
@@ -100,7 +100,7 @@ class RegressionTests(unittest.TestCase):
     def test_catalogue_offer_needs_no_price(self):
         catalogue = {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "CRM build"}}
         self.assertEqual(schema.validate([catalogue])["missing_required"], [])
-        self.assertEqual(schema.validate([{"@type": "Offer", "url": "u"}])["missing_required"][0]["properties"], ["price", "priceCurrency"])
+        self.assertEqual(schema.validate([{"@type": "Offer", "url": "u"}])["missing_required"][0]["properties"], ["price"])
 
     def test_service_area_business_needs_no_street_or_map(self):
         node = {"@type": "ProfessionalService", "name": "Dev", "telephone": "+91 99999 00000",
@@ -243,6 +243,58 @@ class MiscTests(unittest.TestCase):
         self.assertEqual(out["status_ok"][0], "pass")
 
 
+class NewFeatureTests(unittest.TestCase):
+    def test_title_streamed_into_body_is_read(self):
+        html = '<html><head><meta charset="utf-8"></head><body><svg><title>icon</title></svg><div hidden><title>Real title</title></div></body></html>'
+        p = parse(html, "https://x.example/")
+        self.assertEqual(p.title, "Real title")
+        self.assertTrue(p.title_in_body)
+
+    def test_superlative_claims(self):
+        html = '<html><head><title>Best plumber in Pune | No. 1 service</title><meta name="description" content="Best practices for pipes."></head><body><h1>Plumbing</h1></body></html>'
+        found = checks.claims(parse(html, "https://x.example/"))
+        self.assertEqual(found, ["title: best, no. 1"])
+
+    def test_required_one_of(self):
+        v = schema.validate([{"@type": "Product", "name": "Loaf", "offers": {"@type": "Offer", "price": "220"}}])
+        self.assertEqual(v["missing_required"], [])
+        v = schema.validate([{"@type": "AggregateRating", "ratingValue": 4.5}])
+        self.assertEqual(v["missing_required"][0]["properties"], ["ratingCount or reviewCount"])
+
+    def test_render_parity(self):
+        def s(words, all_words=None, **kw):
+            return {"title": "t", "canonical": "c", "description": "d", "schema_types": [], "words": words, "all_words": all_words or words, **kw}
+        self.assertEqual(render.parity(s(40), s(1000))[0], "fail")
+        self.assertEqual(render.parity(s(800), s(1000))[0], "pass")
+        self.assertEqual(render.parity(s(900), s(140))[0], "warn")          # visitors see far less than crawlers
+        self.assertEqual(render.parity(s(10), s(20))[0], "na")
+
+    def test_gsc_analysis(self):
+        rows = [{"keys": ["sourdough kochi", "https://x/a"], "clicks": 2, "impressions": 400, "ctr": 0.005, "position": 3.0},
+                {"keys": ["cake kochi", "https://x/b"], "clicks": 5, "impressions": 300, "ctr": 0.016, "position": 9.0},
+                {"keys": ["cake kochi", "https://x/c"], "clicks": 4, "impressions": 250, "ctr": 0.016, "position": 11.0},
+                {"keys": ["brand", "https://x/"], "clicks": 90, "impressions": 100, "ctr": 0.9, "position": 1.0}]
+        a = gsc.analyse(rows)
+        self.assertEqual(a["totals"], {"clicks": 101, "impressions": 1050})
+        self.assertEqual([q["query"] for q in a["low_ctr"]], ["sourdough kochi"])
+        self.assertEqual([q["query"] for q in a["striking_distance"]], ["cake kochi"])
+        self.assertEqual(a["cannibalisation"][0]["query"], "cake kochi")
+        self.assertIn("Cannibalisation (1)", gsc.markdown("sc-domain:x", a))
+
+    def test_trend(self):
+        with tempfile.TemporaryDirectory() as d:
+            for i, score in enumerate((70, 82)):
+                folder = Path(d, f"run{i}")
+                folder.mkdir()
+                (folder / "audit.json").write_text(json.dumps({
+                    "tool": "seo-ranker", "audited_at": f"2026-1{i}-01T00:00:00+00:00", "url": "https://x/", "score": score,
+                    "pages_audited": 3, "scoring_version": 1, "categories": {"technical": {"score": score}}, "findings": []}), encoding="utf-8")
+            t = trend.collect(d)
+        self.assertEqual([r["score"] for r in t["runs"]], [70, 82])
+        self.assertIn("+12 points", trend.markdown(t))
+        self.assertIn("<svg", trend.html(t))
+
+
 class EndToEndTests(unittest.TestCase):
     """Generate the example site, serve it on localhost, audit it."""
 
@@ -301,6 +353,24 @@ class EndToEndTests(unittest.TestCase):
         self.assertGreaterEqual(len(pagegen.check_spec(thin)), 3)
         with self.assertRaises(SystemExit):
             pagegen.build(thin, str(self.dir / "thin"))
+
+    def test_fix_writes_files_for_findings(self):
+        worse = json.loads(json.dumps(self.result))
+        for f in worse["findings"]:
+            if f["id"] in ("soft_404", "security_headers", "llms_txt"):
+                f["status"] = "fail"
+        worse["pages"][0]["fails"] = ["canonical", "open_graph"]
+        worse["pages"][0]["description"] = ""
+        with tempfile.TemporaryDirectory() as d:
+            written = fix.build(worse, d, stack="firebase")
+            self.assertIn("404.html", written)
+            self.assertIn("llms.txt", written)
+            self.assertIn("hosting/firebase.json.snippet", written)
+            head = Path(d, "head-tags.html").read_text(encoding="utf-8")
+            self.assertIn('rel="canonical"', head)
+            self.assertIn("TODO", head)                      # missing description is not invented
+            self.assertIn("Strict-Transport-Security", Path(d, "hosting/firebase.json.snippet").read_text(encoding="utf-8"))
+            self.assertTrue(llmstxt.validate(Path(d, "llms.txt").read_text(encoding="utf-8"))["links"] >= 3)
 
     def test_drift_detects_regression(self):
         worse = json.loads(json.dumps(self.result))

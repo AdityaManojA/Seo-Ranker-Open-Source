@@ -44,6 +44,17 @@ These patterns come up again and again:
   leaving them out of the sitemap is a reasonable choice.
 - **Admin routes:** `noindex, nofollow` plus `Disallow` in robots.txt and no public links.
 
+## Rendering
+
+`python "${CLAUDE_PLUGIN_ROOT}/run.py" render <url>` compares the server's HTML with what a
+local Chrome or Edge renders. `audit --render` does this for several pages as the
+`render_parity` check. It fails when crawlers get much less than visitors, and warns in
+the other direction: a pre-rendered block far longer than the rendered page means
+crawlers are served text people never see.
+
+React 19 and Next.js stream `<title>` and meta tags into the body; the parser reads them
+there, as browsers and Google do.
+
 ## Generators
 
 ```

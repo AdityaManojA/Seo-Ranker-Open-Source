@@ -68,6 +68,30 @@ def site_checks(home_url: str, home_res, home_page, opts: dict) -> tuple[dict, d
                                          f"both {host} and {alt_host} serve the site without a redirect"
                                          + (f"; canonical names {canon_host}" if canon_host else " and no canonical picks one"))
 
+    # Mirrors: hostnames that serve the same site. Firebase serves every site on both
+    # <name>.web.app and <name>.firebaseapp.com; other mirrors are passed with --mirror.
+    mirrors = list(opts.get("mirrors") or [])
+    for a, b in ((".web.app", ".firebaseapp.com"), (".firebaseapp.com", ".web.app")):
+        if host.endswith(a):
+            mirrors.append("https://" + host[: -len(a)] + b + "/")
+    problems, checked = [], []
+    for m in dict.fromkeys(mirrors):
+        m = normalise(m)
+        mhost = urlsplit(m).netloc
+        if mhost == host:
+            continue
+        r = fetch(m, **kw)
+        checked.append(mhost)
+        if r.error or r.status >= 400:
+            continue  # not serving anything: nothing to consolidate
+        if urlsplit(r.final_url).netloc == host:
+            continue  # redirects to the main host
+        mp = parse(r.text, r.final_url)
+        if urlsplit(mp.canonical).netloc != host:
+            problems.append(f"{mhost} serves HTTP {r.status} with " + (f"canonical {mp.canonical}" if mp.canonical else "no canonical"))
+    if checked:
+        out["mirror_hosts"] = ("pass", "checked " + ", ".join(checked)) if not problems else ("fail", "; ".join(problems))
+
     rb = fetch(base + "/robots.txt", **kw)
     robots = robots_mod.parse(rb.text if rb.ok and "<html" not in rb.text[:300].lower() else "")
     ctx["robots"] = robots
@@ -307,7 +331,7 @@ def crawl(start: str, home_res, ctx: dict, opts: dict, log) -> tuple[dict, bool]
 
 
 def run(url: str, **options) -> dict:
-    opts = {"max_pages": 25, "delay": 0.5, "timeout": 20, "allow_private": False, "psi": False, "psi_key": "",
+    opts = {"max_pages": 25, "delay": 0.5, "timeout": 20, "allow_private": False, "psi": False, "psi_key": "", "mirrors": [], "render": False, "render_pages": 5,
             "link_checks": 60, "local": None, "log": lambda m: None, **options}
     log = opts["log"]
     start = normalise(url)
@@ -322,6 +346,20 @@ def run(url: str, **options) -> dict:
     pages, complete = crawl(start, home_res, ctx, opts, log) if opts["max_pages"] > 1 else ({home_res.final_url: (home_res, home_page)}, False)
 
     per_page = {u: checks.page_checks(r, p, is_home=(u == home_res.final_url)) for u, (r, p) in pages.items()}
+    if opts.get("render"):
+        from . import render
+        for i, (u, (r, p)) in enumerate(pages.items()):
+            if r.status != 200:
+                continue
+            if i >= opts.get("render_pages", 5):
+                per_page[u]["render_parity"] = ("na", "beyond --render-pages")
+                continue
+            html, err = render.rendered_html(u, allow_private=opts["allow_private"])
+            if err:
+                per_page[u]["render_parity"] = ("na", err)
+                continue
+            log(f"  rendered {u}")
+            per_page[u]["render_parity"] = render.parity(render.summary(p), render.summary(parse(html, u)))
     local_page = next((p for _, p in pages.values() if checks.local_node(p, strict=not opts["local"])), None)
     if local_page is not None and opts["local"] is not False:
         site_results.update(checks.local_checks(local_page))
@@ -395,7 +433,10 @@ def run(url: str, **options) -> dict:
         "findings": sorted(findings, key=lambda f: -f["impact"]),
         "ai_crawlers": [{k: c[k] for k in ("token", "owner", "purpose", "allowed", "explicit")} for c in ctx.get("ai_matrix", [])],
         "pages": [{"url": u, "status": r.status, "title": p.title, "words": p.words, "h1": next((h for l, h in p.headings if l == 1), ""),
-                   "types": sorted(p.types()), "fails": sorted(c for c, v in per_page[u].items() if v[0] == "fail")}
+                   "description": p.meta("description"), "canonical": p.canonical, "lang": p.lang,
+                   "noindex": "noindex" in (p.meta("robots") + r.header("x-robots-tag")).lower(),
+                   "types": sorted(p.types()), "fails": sorted(c for c, v in per_page[u].items() if v[0] == "fail"),
+                   "warns": sorted(c for c, v in per_page[u].items() if v[0] == "warn")}
                   for u, (r, p) in pages.items()],
     }
 

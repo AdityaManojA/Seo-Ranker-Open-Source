@@ -35,6 +35,7 @@ class Page:
     main_lines: list = field(default_factory=list)  # the same text, one entry per block element
     blocks: list = field(default_factory=list)      # (heading, text) passages for citability
     has_charset_meta: bool = False
+    title_in_body: bool = False
     iframes: list = field(default_factory=list)
     times: list = field(default_factory=list)       # <time datetime>
 
@@ -107,8 +108,13 @@ class _Parser(HTMLParser):
             self.p.lang = a.get("lang", "")
         elif tag == "head":
             self.in_head = True
-        elif tag == "title" and self.in_head:
-            self.p.titles += 1
+        elif tag == "title" and (self.in_head or ("svg" not in self.stack and "math" not in self.stack)):
+            # React 19 and Next.js stream <title> into the body; browsers and Google still use
+            # the first <title> outside SVG as the document title.
+            if self.in_head:
+                self.p.titles += 1
+            elif not self.p.titles:
+                self.p.title_in_body = True
             self.cap = ("title", [])
         elif tag == "meta":
             if "charset" in a or a.get("http-equiv", "").lower() == "content-type":

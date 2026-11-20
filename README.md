@@ -4,7 +4,7 @@ An open-source SEO toolkit for any website: classic SEO, AI search (GEO) and loc
 It has two layers.
 
 - **An audit engine** in plain Python. No dependencies, no API keys, no accounts. It
-  crawls a site, runs 63 checks, and returns a score you can reproduce, with the
+  crawls a site, runs 66 checks, and returns a score you can reproduce, with the
   evidence behind every finding.
 - **22 agent skills** for Claude Code (and any agent that reads `SKILL.md` files) that
   use the engine for measurement and add the judgement a script cannot: content quality,
@@ -56,10 +56,10 @@ python run.py audit https://your-site.com --out seo-out
 
 | Command | Purpose |
 |---|---|
-| `audit <url>` | Crawl and score a site. `--max-pages`, `--psi`, `--local yes`, `--fail-under`, `--out` |
+| `audit <url>` | Crawl and score a site. `--max-pages`, `--psi`, `--render`, `--mirror URL`, `--local yes`, `--fail-under`, `--out` |
 | `page <url>` | Page-level checks for one URL |
 | `citability <url>` | Score passages for how quotable they are to an answer engine |
-| `robots <url>` | Parse robots.txt; show access for 17 AI crawlers by purpose |
+| `robots <url>` | Parse robots.txt; show access for 26 AI crawlers by operator and purpose |
 | `robots --generate` | Write robots.txt. `--block-training` keeps AI search, blocks training |
 | `llms <url>` | Validate llms.txt; `--generate` drafts one from the site |
 | `schema <url>` | Validate JSON-LD: required properties, dangling `@id`s, placeholders, retired types |
@@ -73,6 +73,11 @@ python run.py audit https://your-site.com --out seo-out
 | `keywords list.txt` | Cluster keywords, label intent, suggest a page type |
 | `logs access.log` | Hits, status codes and paths per search and AI crawler |
 | `drift compare a.json b.json` | Regressions and improvements between two audits |
+| `fix audit.json --stack firebase` | Write the files and hosting snippets that fix the findings: robots.txt, sitemap, llms.txt, 404 page, head tags, headers and redirects for Firebase, Netlify, Vercel, nginx, Apache or Cloudflare |
+| `render <url>` | Compare raw HTML with what a local Chrome or Edge renders |
+| `gsc report <property>` | Search Console: quick wins at positions 4-20, low click-through, cannibalisation, top queries and pages |
+| `gsc inspect <property> --url U` | Google's index status and chosen canonical for URLs |
+| `trend <folder>` | Score history across saved audits, as a table or chart |
 | `indexnow` | Notify Bing and others of changed URLs (dry run unless `--send`) |
 | `checks` | Print every check with its category and weight |
 
@@ -85,9 +90,9 @@ Eleven categories; weights are in `seoranker/checks.py` and explained in
 
 | Category | Weight | Examples |
 |---|---:|---|
-| Technical | 20 | HTTPS, www/apex consolidation, robots.txt, sitemap, real 404s, canonicals, noindex, JavaScript-dependent content, redirect chains, security headers |
+| Technical | 20 | HTTPS, www/apex consolidation, mirror hosts, robots.txt, sitemap, real 404s, canonicals, noindex, JavaScript-dependent content, raw vs rendered parity, redirect chains, security headers |
 | On-page | 14 | Titles, descriptions, H1, heading order, duplicates across pages |
-| Content | 13 | Thin pages, readability, bylines and dates, trust pages, near-duplicates |
+| Content | 13 | Thin pages, readability, bylines and dates, unprovable superlatives, trust pages, near-duplicates |
 | AI search (GEO) | 13 | AI search and assistant bot access, citable passages, question structure, snippet restrictions, llms.txt |
 | Structured data | 10 | Valid JSON-LD, required properties, resolvable `@id`s, entity node with `sameAs`, breadcrumbs, self-serving ratings |
 | Performance | 10 | Core Web Vitals field data and Lighthouse via PageSpeed Insights (`--psi`); render-blocking resources, compression, HTML size |
@@ -161,13 +166,14 @@ python run.py drift compare seo-out/audit.json seo-out-next/audit.json
 
 Stated up front, because these are where SEO tools usually overclaim:
 
-- **No rankings, traffic, search volumes or backlink counts.** Those live in Search
-  Console, your analytics, or paid indexes. The skills tell you where to get them and how
-  to read them; nothing here estimates them.
+- **No rankings or traffic without your Search Console.** `gsc` reads them with your own
+  token (or an export). Search volumes and backlink counts need a paid index; nothing here
+  estimates them.
 - **No Core Web Vitals without `--psi`**, and no field data for sites with too little
   traffic. Performance is then marked partly unmeasured and weighted down.
-- **No JavaScript rendering.** The crawler reads the HTML a server returns, which is what
-  most AI crawlers see. A page that needs JavaScript is reported as such.
+- **JavaScript rendering only with a browser you have.** The crawler reads the HTML a
+  server returns, which is what most AI crawlers see. `--render` and `render` use a local
+  Chrome or Edge to compare; without one, that check is "not measured".
 - **No posting, listing creation or review sending.** The tool drafts and tracks; the
   business owner publishes.
 - **Rank grids need rank data** from the Places API (your key), a rank tracker, or manual

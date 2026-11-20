@@ -59,6 +59,9 @@ is that they are fixed, visible in `seoranker/checks.py`, and applied by code.
 | Schema required properties | Per type, in `data/schema_types.json` | Google's structured data documentation, schema.org |
 | Self-serving reviews | `aggregateRating`/`review` on own LocalBusiness or Organization | Google review snippet guidelines |
 | Coordinates | 4+ decimal places | Four decimals is about 11 m |
+| Unprovable superlatives | "best", "#1", "premier", "leading", "top-rated" and similar in title, description, H1 or schema name | Judgement. Google rewrites titles that read as promotional, and claims a page cannot back weaken trust. A warning, never a failure |
+| Render parity | Raw HTML has under 30% (fail) or 70% (warn) of the rendered words; or over twice the rendered words and 300 more | Judgement. The second case is text crawlers receive that visitors are not shown |
+| Mirror hosts | Each mirror must redirect to, or canonicalise to, the main host | Google Search Central on duplicate URLs |
 
 ## Citability
 

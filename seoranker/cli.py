@@ -39,7 +39,7 @@ def _fetch_page(args):
 def cmd_audit(args):
     from . import audit, report
     result = audit.run(args.url, max_pages=args.max_pages, delay=args.delay, allow_private=args.allow_private,
-                       psi=args.psi, local={"yes": True, "no": False, "auto": None}[args.local],
+                       psi=args.psi, mirrors=args.mirror, render=args.render, render_pages=args.render_pages, local={"yes": True, "no": False, "auto": None}[args.local],
                        log=(lambda m: print(m, file=sys.stderr)) if not args.quiet else (lambda m: None))
     if args.out:
         base = Path(args.out)
@@ -175,6 +175,34 @@ def cmd_indexnow(args):
     print(_json(indexnow.submit(args.host, args.key, urls, dry_run=not args.send)))
 
 
+def cmd_fix(args):
+    from . import fix
+    business = _load(args.business) if args.business else None
+    written = fix.build(_load(args.audit), args.out or "seo-fixes", args.stack, business)
+    base = Path(args.out or "seo-fixes")
+    print("\n".join(str(base / w) for w in written))
+
+
+def cmd_render(args):
+    from . import render
+    from .audit import normalise
+    _out(_json(render.compare(normalise(args.url), allow_private=args.allow_private)), args.out)
+
+
+def cmd_gsc(args):
+    from . import gsc
+    gsc.main(args)
+
+
+def cmd_trend(args):
+    from . import trend
+    result = trend.collect(args.folder)
+    if args.format == "html":
+        _out(trend.html(result), args.out)
+    else:
+        _out(trend.markdown(result) if args.format == "md" else _json(result), args.out)
+
+
 def cmd_checks(args):
     from .checks import CATEGORY_WEIGHTS, REGISTRY
     _out(_json({"category_weights": CATEGORY_WEIGHTS,
@@ -201,6 +229,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--local", choices=["auto", "yes", "no"], default="auto", help="score local SEO (auto: when LocalBusiness schema is found)")
     s.add_argument("--format", choices=["md", "json", "html"], default="md")
     s.add_argument("--fail-under", type=int, default=0, help="exit non-zero below this score (for CI)")
+    s.add_argument("--render", action="store_true", help="also render pages in a local Chrome/Edge and compare with the raw HTML")
+    s.add_argument("--render-pages", type=int, default=5, help="how many pages to render (default 5)")
+    s.add_argument("--mirror", action="append", default=[], metavar="URL",
+                   help="another hostname serving the same site (repeatable); checked for a redirect or canonical")
     s.add_argument("--quiet", action="store_true")
 
     add("page", cmd_page, "run the page-level checks on one URL", url=True)
@@ -268,6 +300,25 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--key", required=True)
     s.add_argument("--urls", required=True)
     s.add_argument("--send", action="store_true")
+
+    s = add("fix", cmd_fix, "write the files and config snippets that fix an audit's findings (changes nothing on the site)")
+    s.add_argument("audit", help="audit.json from `audit --out`")
+    s.add_argument("--stack", default="", help="hosting: firebase, netlify, vercel, nginx, apache, cloudflare (default: all)")
+    s.add_argument("--business", help="business.json, to generate structured data from confirmed facts")
+
+    add("render", cmd_render, "compare a page's raw HTML with what a headless browser renders (needs Chrome or Edge)", url=True)
+
+    s = add("gsc", cmd_gsc, "Search Console: top queries and pages, quick wins, cannibalisation, URL inspection")
+    s.add_argument("action", choices=["report", "inspect", "sites"])
+    s.add_argument("site", nargs="?", default="", help="property, e.g. sc-domain:example.com or https://example.com/")
+    s.add_argument("--days", type=int, default=28)
+    s.add_argument("--url", action="append", default=[], help="URL to inspect (repeatable)")
+    s.add_argument("--rows", metavar="FILE", help="analyse an exported JSON of rows instead of calling the API")
+    s.add_argument("--format", choices=["md", "json"], default="md")
+
+    s = add("trend", cmd_trend, "score history from a folder of audit.json files")
+    s.add_argument("folder")
+    s.add_argument("--format", choices=["md", "json", "html"], default="md")
 
     add("checks", cmd_checks, "print every check with its category and weight")
     return p

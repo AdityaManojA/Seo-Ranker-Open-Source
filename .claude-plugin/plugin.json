@@ -3,5 +3,16 @@
   "version": "0.1.0",
   "description": "SEO, AI-search (GEO) and local SEO skills backed by a deterministic, zero-dependency audit engine. No API keys needed.",
   "license": "MIT",
-  "keywords": ["seo", "geo", "local-seo", "ai-search", "schema", "llms-txt", "audit"]
+  "keywords": [
+    "seo",
+    "geo",
+    "local-seo",
+    "ai-search",
+    "schema",
+    "llms-txt",
+    "audit"
+  ],
+  "author": {
+    "name": "seo-ranker contributors"
+  }
 }

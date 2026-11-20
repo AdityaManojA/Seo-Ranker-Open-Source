@@ -24,6 +24,8 @@ REGISTRY = {
                    "Publish /robots.txt with 'User-agent: *' / 'Allow: /' and a Sitemap line."),
     "sitemap": ("technical", 6, "site", "XML sitemap is present, valid and matches the live host",
                 "Generate a sitemap of canonical, indexable URLs on the live hostname and reference it in robots.txt."),
+    "mirror_hosts": ("technical", 4, "site", "Mirror hostnames redirect or canonicalise to the main site",
+                     "301 the mirror to the main host, or serve rel=canonical pointing at the main host on every page."),
     "soft_404": ("technical", 6, "site", "Unknown URLs return a real 404",
                  "Return HTTP 404 for missing pages. For single-page apps, drop the catch-all rewrite to index.html."),
     "security_headers": ("technical", 4, "site", "Security headers are set",
@@ -40,6 +42,8 @@ REGISTRY = {
     "lang": ("technical", 3, "page", "<html lang> is set", "Set the page language, for example <html lang=\"en-IN\">."),
     "ssr_content": ("technical", 8, "page", "Main content is in the initial HTML, without JavaScript",
                     "Server-render or pre-render the page. Most AI crawlers do not run JavaScript."),
+    "render_parity": ("technical", 6, "page", "Raw HTML and the rendered page carry the same content",
+                      "Server-render or pre-render the content visitors see, and keep pre-rendered text identical to it."),
     "redirect_chain": ("technical", 3, "page", "URL resolves in at most one redirect",
                        "Link to and redirect straight to the final URL."),
     "mixed_content": ("technical", 3, "page", "No http:// resources on an https:// page", "Load every resource over HTTPS."),
@@ -62,6 +66,8 @@ REGISTRY = {
                     "Shorten sentences and prefer common words."),
     "author_date": ("content", 5, "page", "Articles show an author and a date",
                     "Add a visible byline and publish/update date, and mirror both in Article schema."),
+    "claims": ("content", 3, "page", "Titles, headings and schema avoid unprovable superlatives",
+               "Replace 'best', '#1', 'premier' and similar with a fact that shows it: years, clients, results, prices."),
     "trust_pages": ("content", 5, "site", "About, contact and privacy pages are linked from the home page",
                     "Link About, Contact and Privacy Policy from the header or footer."),
     "duplicate_content": ("content", 6, "cross", "Pages are not near-duplicates of each other",
@@ -135,6 +141,27 @@ CATEGORY_WEIGHTS = {"technical": 20, "onpage": 14, "content": 13, "geo": 13, "sc
 CATEGORY_NAMES = {"technical": "Technical", "onpage": "On-page", "content": "Content", "geo": "AI search (GEO)",
                   "schema": "Structured data", "performance": "Performance", "local": "Local SEO", "links": "Links",
                   "images": "Images", "social": "Social previews", "international": "International"}
+
+SUPERLATIVE = re.compile(
+    r"(?<![\w-])(best|#\s?1|no\.?\s?1|number\s+one|top[- ]rated|premier|leading|cheapest|lowest[- ]price|unbeatable|"
+    r"world[- ]class|guaranteed|award[- ]winning|most trusted|elite)(?![\w-])", re.I)
+# Phrases where the word is not a claim about the business.
+SUPERLATIVE_OK = re.compile(r"best (practices?|before|wishes|regards|of luck)|best[- ]selling author|at best\b|premier league", re.I)
+
+
+def claims(page: Page) -> list:
+    """Unprovable superlatives in the places search engines and assistants weigh most."""
+    org = next((n for n in page.nodes() if schema.is_local(n) or "Organization" in schema.type_list(n)), {})
+    places = [("title", page.title), ("meta description", page.meta("description")),
+              ("H1", next((h for lvl, h in page.headings if lvl == 1), "")), ("schema name", str(org.get("name", "")))]
+    found = []
+    for where, text in places:
+        cleaned = SUPERLATIVE_OK.sub("", text or "")
+        words = sorted({m.group(0).lower() for m in SUPERLATIVE.finditer(cleaned)})
+        if words:
+            found.append(f"{where}: {', '.join(words)}")
+    return found
+
 
 GENERIC_ANCHORS = {"click here", "here", "read more", "learn more", "more", "this", "link", "details", "view more"}
 HREFLANG = re.compile(r"^(x-default|[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|\d{3}))?)$")
@@ -303,6 +330,10 @@ def page_checks(res, page: Page, is_home: bool) -> dict:
         has_date = any(n.get("datePublished") or n.get("dateModified") for n in nodes) or bool(page.times) or bool(page.meta("article:published_time"))
         missing = [m for m, ok in (("author", has_author), ("date", has_date)) if not ok]
         out["author_date"] = ("pass", "") if not missing else (("warn" if len(missing) == 1 else "fail"), "missing " + " and ".join(missing))
+
+    if not noindexed:
+        found = claims(page)
+        out["claims"] = ("warn", "; ".join(found)) if found else ("pass", "")
 
     # -------- schema
     nodes = page.nodes()

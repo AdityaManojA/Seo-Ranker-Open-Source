@@ -21,7 +21,7 @@ with pip. For a site on the user's own machine add `--allow-private`.
 
 | Command | What it does |
 |---|---|
-| `audit <url> --out seo-out` | Crawl, run 63 checks, score, write `audit.json`, `audit.md`, `audit.html` |
+| `audit <url> --out seo-out` | Crawl, run 66 checks, score, write `audit.json`, `audit.md`, `audit.html` |
 | `page <url>` | Page-level checks and passage scores for one URL |
 | `citability <url>` | Which passages an answer engine could quote, and why |
 | `robots <url>` / `robots --generate` | AI-crawler access matrix; write a robots.txt |
@@ -34,6 +34,10 @@ with pip. For a site on the user's own machine add `--allow-private`.
 | `keywords list.txt` | Cluster keywords and label intent |
 | `logs access.log` | Which search and AI bots really visit |
 | `drift compare before.json after.json` | Regressions between two audits |
+| `fix audit.json --stack <host>` | Files and hosting snippets that fix the findings (nothing on the site is changed) |
+| `render <url>` | Raw HTML vs what a local Chrome/Edge renders |
+| `gsc report <property>` | Search Console quick wins, low CTR, cannibalisation (needs `GSC_ACCESS_TOKEN` or `--rows`) |
+| `trend <folder>` | Score history across saved audits |
 | `indexnow --host --key --urls` | Notify Bing and others of changed URLs (dry run unless `--send`) |
 | `checks` | Every check, its category and weight |
 

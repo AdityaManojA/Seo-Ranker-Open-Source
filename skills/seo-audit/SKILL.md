@@ -18,6 +18,11 @@ python "${CLAUDE_PLUGIN_ROOT}/run.py" audit <url> --max-pages 25 --out seo-out
 - `--local yes`: force local SEO checks for a business with a physical location whose
   schema is missing. `--local no` turns them off.
 - `--allow-private`: for `localhost` and staging on a private address.
+- `--render`: also render up to `--render-pages` pages in the user's Chrome or Edge and
+  compare with the raw HTML, both ways: content crawlers miss, and pre-rendered text
+  visitors never see.
+- `--mirror URL`: another hostname serving the same build (a second Firebase, Netlify or
+  Vercel site). It must redirect or canonicalise to the main host.
 - `--fail-under 80`: non-zero exit below a score, for CI.
 
 Then read `seo-out/audit.json`. Do not re-derive the score yourself.
@@ -65,6 +70,17 @@ Lead with the score and the one-sentence reason for it. Then:
 
 Keep the tool's wording for evidence and do not round findings up into something more
 alarming. A site scoring 85 is in good shape; say so.
+
+## Turn findings into files
+
+```
+python "${CLAUDE_PLUGIN_ROOT}/run.py" fix seo-out/audit.json --stack firebase --out seo-fixes [--business business.json]
+```
+
+Writes `FIXES.md` plus ready-to-apply files: robots.txt, sitemap.xml, llms.txt, 404.html,
+missing head tags per page, and the hosting snippet for headers, real 404s and the
+www/apex redirect. Missing descriptions and images are left as TODO. Review the files
+with the user, then apply them in their codebase when asked.
 
 ## After fixes
 

@@ -1,6 +1,8 @@
 {
   "name": "seo-ranker",
-  "owner": { "name": "seo-ranker contributors" },
+  "owner": {
+    "name": "seo-ranker contributors"
+  },
   "plugins": [
     {
       "name": "seo-ranker",
@@ -8,5 +10,6 @@
       "description": "SEO, AI-search (GEO) and local SEO skills backed by a deterministic audit engine.",
       "category": "marketing"
     }
-  ]
+  ],
+  "description": "Open-source SEO, AI-search (GEO) and local SEO toolkit for Claude Code."
 }
