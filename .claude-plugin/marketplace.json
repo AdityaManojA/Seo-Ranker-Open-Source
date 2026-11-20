@@ -1,0 +1,12 @@
+{
+  "name": "seo-ranker",
+  "owner": { "name": "seo-ranker contributors" },
+  "plugins": [
+    {
+      "name": "seo-ranker",
+      "source": "./",
+      "description": "SEO, AI-search (GEO) and local SEO skills backed by a deterministic audit engine.",
+      "category": "marketing"
+    }
+  ]
+}

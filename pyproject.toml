@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "seo-ranker"
+version = "0.1.0"
+description = "Deterministic SEO, AI-search (GEO) and local SEO toolkit with agent skills. No API keys, no dependencies."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+dependencies = []
+keywords = ["seo", "geo", "local-seo", "ai-search", "llms-txt", "schema", "audit", "claude-code"]
+
+[project.scripts]
+seo-ranker = "seoranker.cli:main"
+
+[tool.setuptools]
+packages = ["seoranker"]
+
+[tool.setuptools.package-data]
+seoranker = ["data/*.json"]

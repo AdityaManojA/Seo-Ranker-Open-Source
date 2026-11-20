@@ -1,0 +1,56 @@
+{
+  "_note": "Starting list of business directories. priority 1 = feeds maps, assistants or other directories; do these first. priority 2 = widely used. priority 3 = worth having once the first two tiers are consistent. URLs are the listing-owner entry points and move over time. Add your industry's own directories: they usually matter more than tier 3.",
+  "global": [
+    {"name": "Google Business Profile", "url": "https://business.google.com/", "type": "maps", "priority": 1, "note": "Source of truth. Every other listing must match it character for character."},
+    {"name": "Apple Business Connect", "url": "https://businessconnect.apple.com/", "type": "maps", "priority": 1, "note": "Feeds Apple Maps and Siri."},
+    {"name": "Bing Places", "url": "https://www.bingplaces.com/", "type": "maps", "priority": 1, "note": "Feeds Bing and Copilot; can import from Google Business Profile."},
+    {"name": "Facebook Page", "url": "https://www.facebook.com/pages/create", "type": "social", "priority": 1, "note": ""},
+    {"name": "Instagram business profile", "url": "https://business.instagram.com/", "type": "social", "priority": 2, "note": ""},
+    {"name": "LinkedIn company page", "url": "https://www.linkedin.com/company/setup/new/", "type": "social", "priority": 2, "note": ""},
+    {"name": "YouTube channel", "url": "https://www.youtube.com/", "type": "social", "priority": 2, "note": "Put the full NAP in the channel description."},
+    {"name": "Foursquare", "url": "https://foursquare.com/", "type": "data", "priority": 2, "note": "Location data used by many apps."},
+    {"name": "Yelp", "url": "https://biz.yelp.com/", "type": "reviews", "priority": 2, "note": "Feeds Apple Maps reviews in several countries."},
+    {"name": "Tripadvisor", "url": "https://www.tripadvisor.com/Owners", "type": "reviews", "priority": 2, "note": "Hospitality, food and attractions only."},
+    {"name": "OpenStreetMap", "url": "https://www.openstreetmap.org/", "type": "maps", "priority": 2, "note": "Open map data reused by many apps and assistants. Follow the community's rules on business edits."},
+    {"name": "Trustpilot", "url": "https://business.trustpilot.com/", "type": "reviews", "priority": 3, "note": ""},
+    {"name": "Wikidata", "url": "https://www.wikidata.org/", "type": "entity", "priority": 3, "note": "Only if the business meets Wikidata's notability rules. Do not create an entry for an ordinary small business."}
+  ],
+  "countries": {
+    "in": [
+      {"name": "Justdial", "url": "https://www.justdial.com/Free-Listing", "type": "directory", "priority": 1, "note": ""},
+      {"name": "IndiaMART", "url": "https://seller.indiamart.com/", "type": "b2b", "priority": 1, "note": "B2B and suppliers."},
+      {"name": "Sulekha", "url": "https://www.sulekha.com/", "type": "directory", "priority": 2, "note": "Services."},
+      {"name": "TradeIndia", "url": "https://www.tradeindia.com/", "type": "b2b", "priority": 2, "note": ""},
+      {"name": "Mappls (MapmyIndia)", "url": "https://www.mappls.com/", "type": "maps", "priority": 2, "note": ""},
+      {"name": "Zomato", "url": "https://www.zomato.com/partner-with-us", "type": "food", "priority": 2, "note": "Restaurants and cafes."},
+      {"name": "Swiggy", "url": "https://partner.swiggy.com/", "type": "food", "priority": 2, "note": "Restaurants and cafes."},
+      {"name": "Practo", "url": "https://www.practo.com/providers", "type": "health", "priority": 2, "note": "Doctors and clinics."},
+      {"name": "MagicBricks", "url": "https://www.magicbricks.com/", "type": "real-estate", "priority": 3, "note": "Property."},
+      {"name": "AskLaila", "url": "https://www.asklaila.com/", "type": "directory", "priority": 3, "note": ""}
+    ],
+    "us": [
+      {"name": "Better Business Bureau", "url": "https://www.bbb.org/get-listed", "type": "trust", "priority": 2, "note": ""},
+      {"name": "Yellow Pages (YP)", "url": "https://www.yellowpages.com/", "type": "directory", "priority": 2, "note": ""},
+      {"name": "Nextdoor", "url": "https://business.nextdoor.com/", "type": "community", "priority": 2, "note": ""},
+      {"name": "Angi", "url": "https://www.angi.com/", "type": "services", "priority": 3, "note": "Home services."},
+      {"name": "Healthgrades", "url": "https://www.healthgrades.com/", "type": "health", "priority": 3, "note": "Healthcare."},
+      {"name": "Avvo", "url": "https://www.avvo.com/", "type": "legal", "priority": 3, "note": "Lawyers."}
+    ],
+    "gb": [
+      {"name": "Yell", "url": "https://www.yell.com/free-listing.html", "type": "directory", "priority": 2, "note": ""},
+      {"name": "Thomson Local", "url": "https://www.thomsonlocal.com/", "type": "directory", "priority": 3, "note": ""},
+      {"name": "Checkatrade", "url": "https://www.checkatrade.com/", "type": "services", "priority": 3, "note": "Trades."},
+      {"name": "Companies House", "url": "https://www.gov.uk/government/organisations/companies-house", "type": "registry", "priority": 2, "note": "The registered name and address should agree with your listings."}
+    ],
+    "au": [
+      {"name": "Yellow Pages Australia", "url": "https://www.yellowpages.com.au/", "type": "directory", "priority": 2, "note": ""},
+      {"name": "True Local", "url": "https://www.truelocal.com.au/", "type": "directory", "priority": 2, "note": ""}
+    ],
+    "ca": [
+      {"name": "Yellow Pages Canada", "url": "https://www.yellowpages.ca/", "type": "directory", "priority": 2, "note": ""}
+    ],
+    "ae": [
+      {"name": "Yellow Pages UAE", "url": "https://www.yellowpages.ae/", "type": "directory", "priority": 2, "note": ""}
+    ]
+  }
+}

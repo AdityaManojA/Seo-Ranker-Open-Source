@@ -1,0 +1,288 @@
+"""Offline tests. Run: python -m unittest discover -s tests -v"""
+import functools
+import html
+import http.server
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+from seoranker import audit, checks, citability, drift, geogrid, keywords, llmstxt, local, logs, pagegen, robots, schema, sitemap
+from seoranker.fetch import Response
+from seoranker.htmlparse import parse
+
+ROOT = Path(__file__).resolve().parent.parent
+SPEC = json.loads((ROOT / "examples" / "pages.json").read_text(encoding="utf-8"))
+BIZ = json.loads((ROOT / "examples" / "business.json").read_text(encoding="utf-8"))
+
+
+class RobotsTests(unittest.TestCase):
+    def test_grouped_agents_share_rules(self):
+        r = robots.parse("User-agent: GPTBot\nUser-agent: ClaudeBot\nDisallow: /\n\nUser-agent: *\nAllow: /\n")
+        self.assertFalse(r.allowed("GPTBot", "/"))
+        self.assertFalse(r.allowed("claudebot", "/page"))   # case-insensitive
+        self.assertTrue(r.allowed("PerplexityBot", "/"))
+
+    def test_longest_match_and_allow_wins_ties(self):
+        r = robots.parse("User-agent: *\nDisallow: /shop\nAllow: /shop/sale\nDisallow: /a\nAllow: /a\n")
+        self.assertFalse(r.allowed("x", "/shop/cart"))
+        self.assertTrue(r.allowed("x", "/shop/sale/1"))
+        self.assertTrue(r.allowed("x", "/a"))
+
+    def test_wildcards_and_empty_disallow(self):
+        r = robots.parse("User-agent: *\nDisallow:\nDisallow: /*.pdf$\n")
+        self.assertTrue(r.allowed("x", "/"))
+        self.assertFalse(r.allowed("x", "/files/a.pdf"))
+        self.assertTrue(r.allowed("x", "/files/a.pdf?x=1"))
+
+    def test_specific_group_replaces_star(self):
+        r = robots.parse("User-agent: *\nDisallow: /\n\nUser-agent: Googlebot\nAllow: /\n")
+        self.assertTrue(r.blocks_everything("*"))
+        self.assertTrue(r.allowed("Googlebot", "/"))
+
+    def test_generated_file_round_trips(self):
+        text = robots.generate("https://x.example/sitemap.xml", ["/admin"], block_training=True)
+        r = robots.parse(text)
+        self.assertFalse(r.allowed("GPTBot", "/"))            # training crawler blocked
+        self.assertTrue(r.allowed("OAI-SearchBot", "/"))      # AI search kept
+        self.assertFalse(r.allowed("OAI-SearchBot", "/admin"))
+        self.assertEqual(r.sitemaps, ["https://x.example/sitemap.xml"])
+
+
+class ParserTests(unittest.TestCase):
+    HTML = """<html lang="en"><head><title> A  title </title><meta name="description" content="d">
+    <link rel="canonical" href="/p"><script type="application/ld+json">{"@graph":[{"@type":"WebSite","@id":"#w","name":"n","url":"u",
+    "publisher":{"@id":"#missing"}}]}</script></head><body><nav><a href="/nav">Nav</a></nav>
+    <h1>Main</h1><p>Body text here.</p><noscript><img src="pixel.gif"></noscript><img src="a.jpg" alt="x">
+    <h2>What is it?</h2><p>It is a thing.</p><a href="https://other.example/">out</a><script>var hidden=1</script></body></html>"""
+
+    def test_extraction(self):
+        p = parse(self.HTML, "https://site.example/p")
+        self.assertEqual(p.title, "A title")
+        self.assertEqual(p.canonical, "https://site.example/p")
+        self.assertEqual(p.headings, [(1, "Main"), (2, "What is it?")])
+        self.assertEqual(len(p.images), 1)                     # noscript pixel ignored
+        self.assertNotIn("hidden", p.text)
+        self.assertNotIn("Nav", p.main_text)
+        self.assertIn("Nav", p.text)
+        self.assertEqual([a["internal"] for a in p.anchors], [True, False])
+        self.assertEqual(p.blocks[-1][0], "What is it?")
+
+    def test_dangling_id_is_reported(self):
+        p = parse(self.HTML, "https://site.example/p")
+        self.assertEqual(schema.validate(p.nodes())["dangling_ids"], ["#missing"])
+
+
+class SchemaTests(unittest.TestCase):
+    def test_generated_business_node_is_valid(self):
+        node = schema.organization_node(BIZ)
+        v = schema.validate([node, schema.website_node(BIZ)])
+        self.assertEqual(v["missing_required"], [])
+        self.assertEqual(v["dangling_ids"], [])
+        self.assertTrue(schema.is_local(node))
+
+    def test_nothing_is_invented(self):
+        node = schema.organization_node({"name": "X", "url": "https://x.example"})
+        self.assertEqual(set(node), {"@type", "@id", "name", "url"})
+
+    def test_missing_required_retired_and_self_serving(self):
+        v = schema.validate([{"@type": "Product"}, {"@type": "HowTo", "name": "x"},
+                             {"@type": "Dentist", "name": "D", "address": "1 St", "aggregateRating": {"@type": "AggregateRating", "ratingValue": 5}}])
+        self.assertEqual(v["missing_required"][0]["properties"], ["name"])
+        self.assertEqual(v["retired"][0]["type"], "HowTo")
+        self.assertEqual(v["self_serving_rating"], ["Dentist"])
+
+
+class CitabilityTests(unittest.TestCase):
+    def test_direct_answer_beats_vague_passage(self):
+        good = citability.score_passage("How much does a loaf cost?", "A country loaf is priced at 220 rupees and weighs about 750 grams. "
+                                        "The bakery sells it from 7 am every day at 14 Harbour Lane, and it usually sells out by noon on weekends. " * 1)
+        bad = citability.score_passage("", "This is something that might perhaps be interesting to some people, and it could arguably matter in today's world "
+                                           "for reasons that we will explore later on in this article as we go along together.")
+        self.assertGreater(good["score"], bad["score"] + 30)
+
+    def test_short_blocks_are_ignored(self):
+        self.assertEqual(citability.score_page([("h", "too short")])["passages"], 0)
+
+
+class FileFormatTests(unittest.TestCase):
+    def test_llms_round_trip(self):
+        text = llmstxt.generate("Site", "A summary.", {"Pages": [{"title": "Home", "url": "https://x.example/", "desc": "The home page."}]}, facts=["Open daily"])
+        self.assertTrue(llmstxt.validate(text)["valid"], llmstxt.validate(text))
+
+    def test_llms_problems(self):
+        v = llmstxt.validate("Intro sentence\n\n## Home\n\n[Home](/home): relative and not a list item\n")
+        self.assertFalse(v["valid"])
+        self.assertEqual(len(v["issues"]), 3)
+
+    def test_sitemap_round_trip(self):
+        xml = sitemap.generate(["https://x.example/", {"loc": "https://x.example/a?b=1&c=2", "lastmod": "2026-01-02"}], "2026-01-01")
+        parsed = sitemap.parse(xml)
+        self.assertEqual(parsed["kind"], "urlset")
+        self.assertEqual(parsed["urls"][1], {"loc": "https://x.example/a?b=1&c=2", "lastmod": "2026-01-02"})
+        self.assertEqual(sitemap.bad_lastmods([{"loc": "u", "lastmod": "01/02/2026"}]), ["u"])
+        self.assertEqual(sitemap.parse("<html>")["kind"], "invalid")
+
+
+class GeoGridTests(unittest.TestCase):
+    def test_plan_is_centred_and_spaced(self):
+        pts = geogrid.plan(10.0, 76.0, size=3, spacing_km=1.0)
+        self.assertEqual(len(pts), 9)
+        centre = next(p for p in pts if p["row"] == 1 and p["col"] == 1)
+        self.assertEqual((centre["lat"], centre["lng"]), (10.0, 76.0))
+        self.assertGreater(pts[0]["lat"], centre["lat"])       # row 0 is north
+        self.assertAlmostEqual((pts[0]["lat"] - centre["lat"]) * 110.574, 1.0, places=2)
+
+    def test_stats_render_compare(self):
+        with tempfile.TemporaryDirectory() as d:
+            pts = geogrid.plan(10.0, 76.0, size=2)
+            for p, rank in zip(pts, ["1", "3", "", "12"]):
+                p["rank"] = rank
+            pts[2]["rank"] = "0"
+            geogrid.write_csv(pts, f"{d}/a.csv")
+            a = geogrid.read_csv(f"{d}/a.csv")
+            s = geogrid.stats(a)
+            self.assertEqual((s["solv"], s["found"], s["atrp"]), (50.0, 3, round((1 + 3 + 21 + 12) / 4, 2)))
+            self.assertIn("20+", geogrid.render(a))
+            for p in pts:
+                p["rank"] = "2"
+            geogrid.write_csv(pts, f"{d}/b.csv")
+            c = geogrid.compare(a, geogrid.read_csv(f"{d}/b.csv"))
+            self.assertEqual((c["improved"], c["declined"], c["solv_change"]), (3, 1, 50.0))
+
+    def test_blank_rank_is_unmeasured(self):
+        with tempfile.TemporaryDirectory() as d:
+            geogrid.write_csv(geogrid.plan(10.0, 76.0, size=2), f"{d}/a.csv")
+            self.assertEqual(geogrid.stats(geogrid.read_csv(f"{d}/a.csv"))["measured"], 0)
+
+    def test_find_rank(self):
+        places = [{"id": "a", "displayName": {"text": "Other"}}, {"id": "b", "displayName": {"text": "Harbour Lane Bakery Kochi"}}]
+        self.assertEqual(geogrid.find_rank(places, business="harbour lane bakery"), 2)
+        self.assertEqual(geogrid.find_rank(places, place_id="a"), 1)
+        self.assertEqual(geogrid.find_rank(places, business="nobody"), geogrid.NOT_FOUND)
+
+
+class LocalTests(unittest.TestCase):
+    def test_nap_match_tolerates_formatting(self):
+        html = "<p>HARBOUR LANE BAKERY, 14 Harbour Ln, Kochi 682 001. Call 098470 00000</p>"
+        r = local.nap_check(BIZ, html)
+        self.assertTrue(r["consistent"], r)
+
+    def test_nap_mismatch(self):
+        r = local.nap_check(BIZ, "<p>Harbour Lane Bakery, 99 Other Road, Kochi 682001. 91111 22222</p>")
+        self.assertEqual(sorted(r["mismatches"]), ["phone", "street"])
+
+    def test_citation_plan_uses_country(self):
+        plan = local.citation_plan(BIZ)
+        self.assertIn("Justdial", plan)
+        self.assertNotIn("Better Business Bureau", plan)
+
+
+class MiscTests(unittest.TestCase):
+    def test_keyword_clusters(self):
+        r = keywords.cluster(["sourdough bread kochi", "best sourdough bread in kochi", "buy cake online", "Sourdough Bread Kochi"])
+        self.assertEqual(r["keywords"], 3)
+        self.assertEqual(r["topics"][0]["size"], 2)
+        self.assertEqual(r["topics"][0]["intent"], "local")   # "in kochi"
+        self.assertEqual(keywords.intent("buy cake online"), "transactional")
+
+    def test_log_analysis(self):
+        lines = ['1.1.1.1 - - [20/Nov/2026:10:00:00 +0000] "GET /a?x=1 HTTP/1.1" 200 512 "-" "Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)"',
+                 '1.1.1.2 - - [20/Nov/2026:10:00:01 +0000] "GET /gone HTTP/1.1" 404 0 "-" "Mozilla/5.0 (compatible; Googlebot/2.1)"',
+                 '1.1.1.3 - - [20/Nov/2026:10:00:02 +0000] "GET / HTTP/1.1" 200 9 "-" "Mozilla/5.0 Chrome/120"', "garbage"]
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "access.log").write_text("\n".join(lines), encoding="utf-8")
+            r = logs.analyse(str(Path(d, "access.log")))
+        self.assertEqual((r["lines"], r["parsed"], r["bot_hits"]), (4, 3, 2))
+        self.assertEqual({b["bot"]: b["error_rate"] for b in r["bots"]}, {"GPTBot": 0.0, "Googlebot": 1.0})
+        self.assertEqual(r["bots"][0]["top_paths"][0][0] if r["bots"][0]["bot"] == "GPTBot" else "/a", "/a")
+
+    def test_registry_is_consistent(self):
+        for cid, (cat, weight, scope, title, fix) in checks.REGISTRY.items():
+            self.assertIn(cat, checks.CATEGORY_WEIGHTS, cid)
+            self.assertIn(scope, ("site", "page", "cross"), cid)
+            self.assertTrue(weight > 0 and title and fix, cid)
+
+    def test_page_checks_flag_a_bare_page(self):
+        html = "<html><head><title>x</title></head><body><p>hello</p></body></html>"
+        res = Response(url="https://x.example/p", final_url="https://x.example/p", status=200, text=html, size=len(html), headers={})
+        out = checks.page_checks(res, parse(html, res.final_url), is_home=False)
+        for cid in ("canonical", "viewport", "lang", "meta_description", "h1", "jsonld_present", "open_graph"):
+            self.assertEqual(out[cid][0], "fail", cid)
+        self.assertEqual(out["status_ok"][0], "pass")
+
+
+class EndToEndTests(unittest.TestCase):
+    """Generate the example site, serve it on localhost, audit it."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.dir = Path(cls.tmp.name)
+        class Quiet(http.server.SimpleHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+        handler = functools.partial(Quiet, directory=str(cls.dir))
+        cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.base = f"http://127.0.0.1:{cls.server.server_address[1]}"
+        spec = json.loads(json.dumps(SPEC).replace("https://harbourlane.example", cls.base))
+        cls.written = pagegen.build(spec, str(cls.dir))
+        links = "".join(f'<a href="/{p["slug"]}/">{p["anchor"]}</a> ' for p in spec["pages"])
+        first = (cls.dir / spec["pages"][0]["slug"] / "index.html").read_text(encoding="utf-8")
+        home = first.replace(f'{cls.base}/{spec["pages"][0]["slug"]}/', f"{cls.base}/").replace("<main>", f"<main><p>{links}</p>")
+        home = home.replace(spec["pages"][0]["title"], "Harbour Lane Bakery | Bread and Cakes in Kochi")
+        home = home.replace(html.escape(spec["pages"][0]["description"]), html.escape(BIZ["description"]))
+        (cls.dir / "index.html").write_text(home, encoding="utf-8")
+        cls.result = audit.run(cls.base, max_pages=5, delay=0, allow_private=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.tmp.cleanup()
+
+    def status(self, cid):
+        return next(f["status"] for f in self.result["findings"] if f["id"] == cid)
+
+    def test_generator_output(self):
+        self.assertEqual(len(self.written), 5)
+        self.assertEqual(pagegen.check_spec(SPEC), [])
+
+    def test_generated_pages_pass_the_checks_they_control(self):
+        self.assertEqual(self.result["pages_audited"], 3)
+        for cid in ("canonical", "title", "meta_description", "h1", "heading_order", "jsonld_present", "schema_required", "schema_ids",
+                    "open_graph", "robots_txt", "sitemap", "llms_txt", "ai_search_bots", "soft_404", "local_schema", "nap_visible",
+                    "tel_link", "map_link", "broken_links", "unique_titles", "unique_descriptions", "answer_structure", "citability", "word_count"):
+            self.assertEqual(self.status(cid), "pass", f"{cid}: {next(f['evidence'] for f in self.result['findings'] if f['id'] == cid)}")
+
+    def test_unmeasured_checks_do_not_count(self):
+        self.assertIn("core_web_vitals", self.result["unmeasured"])
+        perf = self.result["categories"]["performance"]
+        self.assertLess(perf["weight"], perf["nominal_weight"])
+        self.assertGreaterEqual(self.result["score"], 80)
+
+    def test_plain_http_is_reported(self):
+        self.assertEqual(self.status("https"), "fail")
+
+    def test_thin_spec_is_refused(self):
+        thin = {"business": BIZ, "pages": [{"slug": "a", "title": "Short", "description": "x", "h1": "A", "lead": "few words"}]}
+        self.assertGreaterEqual(len(pagegen.check_spec(thin)), 3)
+        with self.assertRaises(SystemExit):
+            pagegen.build(thin, str(self.dir / "thin"))
+
+    def test_drift_detects_regression(self):
+        worse = json.loads(json.dumps(self.result))
+        for f in worse["findings"]:
+            if f["id"] == "canonical":
+                f.update(status="fail", earned=0.0)
+        worse["score"] -= 4
+        d = drift.compare(self.result, worse)
+        self.assertEqual([r["id"] for r in d["regressions"]], ["canonical"])
+        self.assertEqual(d["score_change"], -4)
+        self.assertIn("Regressions (1)", drift.markdown(d))
+
+
+if __name__ == "__main__":
+    unittest.main()

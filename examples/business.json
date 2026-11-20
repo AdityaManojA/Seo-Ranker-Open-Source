@@ -1,0 +1,29 @@
+{
+  "name": "Harbour Lane Bakery",
+  "alternate_names": ["Harbor Lane Bakery"],
+  "url": "https://harbourlane.example",
+  "language": "en-IN",
+  "schema_type": ["Bakery", "LocalBusiness"],
+  "description": "Harbour Lane Bakery bakes sourdough, butter croissants and celebration cakes in Fort Kochi, open every day from 7 am.",
+  "logo": "https://harbourlane.example/logo-512.png",
+  "images": ["https://harbourlane.example/photos/counter.webp"],
+  "phone": "+91 98470 00000",
+  "price_range": "₹80 - ₹600",
+  "address": {
+    "street": "14 Harbour Lane",
+    "city": "Kochi",
+    "region": "Kerala",
+    "postal_code": "682001",
+    "country": "IN"
+  },
+  "geo": {"lat": 9.96581, "lng": 76.24213},
+  "hours": [
+    {"days": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], "opens": "07:00", "closes": "20:00"}
+  ],
+  "areas_served": ["Kochi", "Fort Kochi", "Mattancherry"],
+  "map_url": "https://maps.google.com/?cid=0000000000",
+  "same_as": [
+    "https://www.instagram.com/harbourlanebakery",
+    "https://www.facebook.com/harbourlanebakery"
+  ]
+}

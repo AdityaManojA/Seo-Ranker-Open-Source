@@ -1,0 +1,187 @@
+{
+  "business": {
+    "name": "Harbour Lane Bakery",
+    "alternate_names": [
+      "Harbor Lane Bakery"
+    ],
+    "url": "https://harbourlane.example",
+    "language": "en-IN",
+    "schema_type": [
+      "Bakery",
+      "LocalBusiness"
+    ],
+    "description": "Harbour Lane Bakery bakes sourdough, butter croissants and celebration cakes in Fort Kochi, open every day from 7 am.",
+    "logo": "https://harbourlane.example/logo-512.png",
+    "images": [
+      "https://harbourlane.example/photos/counter.webp"
+    ],
+    "phone": "+91 98470 00000",
+    "price_range": "₹80 - ₹600",
+    "address": {
+      "street": "14 Harbour Lane",
+      "city": "Kochi",
+      "region": "Kerala",
+      "postal_code": "682001",
+      "country": "IN"
+    },
+    "geo": {
+      "lat": 9.96581,
+      "lng": 76.24213
+    },
+    "hours": [
+      {
+        "days": [
+          "Monday",
+          "Tuesday",
+          "Wednesday",
+          "Thursday",
+          "Friday",
+          "Saturday",
+          "Sunday"
+        ],
+        "opens": "07:00",
+        "closes": "20:00"
+      }
+    ],
+    "areas_served": [
+      "Kochi",
+      "Fort Kochi",
+      "Mattancherry"
+    ],
+    "map_url": "https://maps.google.com/?cid=0000000000",
+    "same_as": [
+      "https://www.instagram.com/harbourlanebakery",
+      "https://www.facebook.com/harbourlanebakery"
+    ]
+  },
+  "disallow": [
+    "/admin"
+  ],
+  "block_ai_training": false,
+  "facts": [
+    "Address: 14 Harbour Lane, Kochi, Kerala 682001",
+    "Phone: +91 98470 00000",
+    "Open every day, 7 am to 8 pm",
+    "Also spelled: Harbor Lane Bakery"
+  ],
+  "anchors": {
+    "sourdough-bread-kochi": {
+      "custom-cakes-kochi": "order a celebration cake"
+    },
+    "custom-cakes-kochi": {
+      "sourdough-bread-kochi": "our daily sourdough loaves"
+    }
+  },
+  "pages": [
+    {
+      "slug": "sourdough-bread-kochi",
+      "crumb": "Sourdough bread",
+      "anchor": "sourdough bread in Kochi",
+      "title": "Sourdough Bread in Kochi | Harbour Lane Bakery",
+      "description": "Naturally leavened sourdough baked every morning in Fort Kochi. Country loaf ₹220, seeded loaf ₹260. Ready from 7 am, sold until it runs out.",
+      "h1": "Sourdough bread, baked every morning in Fort Kochi",
+      "lead": "Harbour Lane Bakery sells naturally leavened sourdough from 7 am every day at 14 Harbour Lane, Fort Kochi. A country loaf costs ₹220 and a seeded loaf ₹260.",
+      "glance": [
+        "Country loaf ₹220, seeded loaf ₹260",
+        "Out of the oven by 7 am, every day",
+        "Flour, water, salt and a starter: no commercial yeast",
+        "Reserve a loaf by phone before 6 pm the day before"
+      ],
+      "sections": [
+        {
+          "h2": "What goes into the loaf",
+          "paragraphs": [
+            "Each loaf is made from four ingredients: stone-ground wheat flour, water, sea salt and a sourdough starter that the bakery has fed daily since it opened. There is no commercial yeast, sugar or improver in the dough.",
+            "The dough ferments for about 18 hours in a cool room before baking. That slow rise is what gives the bread its open crumb and mild tang, and it is why the bakery mixes tomorrow's dough the afternoon before."
+          ]
+        },
+        {
+          "h2": "When to come",
+          "paragraphs": [
+            "Loaves leave the oven between 6 and 7 am. On weekdays there is usually bread on the shelf until mid-afternoon; on Saturdays and Sundays it often sells out before noon.",
+            "To be sure of a loaf, phone the bakery before 6 pm the previous day and it will be kept at the counter under your name until closing time."
+          ]
+        },
+        {
+          "h2": "Keeping it fresh",
+          "list": [
+            "Day one and two: store cut-side down on a board, uncovered.",
+            "Day three onward: slice, freeze, and toast straight from the freezer.",
+            "Do not refrigerate: the fridge stales bread faster than the counter does."
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "q": "How much does a sourdough loaf cost at Harbour Lane Bakery?",
+          "a": "A country loaf is ₹220 and a seeded loaf is ₹260. Both weigh about 750 grams."
+        },
+        {
+          "q": "Can I reserve a loaf?",
+          "a": "Yes. Phone before 6 pm the day before and the loaf is held at the counter until closing at 8 pm."
+        },
+        {
+          "q": "Is the sourdough vegan?",
+          "a": "Yes. The country and seeded loaves contain only flour, water, salt and starter."
+        }
+      ]
+    },
+    {
+      "slug": "custom-cakes-kochi",
+      "crumb": "Custom cakes",
+      "anchor": "custom cakes in Kochi",
+      "title": "Custom Cakes in Kochi | Harbour Lane Bakery",
+      "description": "Celebration cakes made to order in Fort Kochi, from ₹1,200 per kilogram. Order three days ahead; collect from the bakery or arrange delivery in Kochi.",
+      "h1": "Custom celebration cakes in Kochi",
+      "lead": "Harbour Lane Bakery makes celebration cakes to order from ₹1,200 per kilogram. Orders need three days' notice and can be collected at 14 Harbour Lane or delivered within Kochi.",
+      "glance": [
+        "From ₹1,200 per kilogram, minimum one kilogram",
+        "Three days' notice; seven for tiered cakes",
+        "Collection at the bakery, or delivery within Kochi",
+        "Eggless versions of every flavour"
+      ],
+      "sections": [
+        {
+          "h2": "How ordering works",
+          "paragraphs": [
+            "Tell the bakery the date, the number of guests and the flavour you have in mind. You get a written quote the same day, and the order is confirmed once half the price is paid.",
+            "A one-kilogram cake serves about ten people. Single-tier cakes need three days' notice. Tiered cakes and anything with hand-piped decoration need seven days, because the layers are baked, rested and assembled over several days."
+          ]
+        },
+        {
+          "h2": "Flavours",
+          "list": [
+            "Dark chocolate with salted caramel",
+            "Vanilla sponge with fresh mango (March to June)",
+            "Coffee and walnut",
+            "Lemon with raspberry preserve",
+            "Carrot cake with cream cheese frosting"
+          ],
+          "paragraphs": [
+            "Every flavour can be made eggless at the same price. The bakery handles nuts, milk and wheat in one kitchen, so it cannot promise an allergen-free cake."
+          ]
+        },
+        {
+          "h2": "Collection and delivery",
+          "paragraphs": [
+            "Cakes can be collected from the counter any time between 7 am and 8 pm on the day. Delivery within Kochi is arranged by the bakery's own driver and quoted by distance when you order. Cakes travel chilled and should go back into a refrigerator on arrival until an hour before serving."
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "q": "How far ahead do I need to order a cake?",
+          "a": "Three days for a single-tier cake and seven days for tiered or hand-piped cakes."
+        },
+        {
+          "q": "What does a custom cake cost?",
+          "a": "Prices start at ₹1,200 per kilogram. Tiered cakes and detailed decoration are quoted individually."
+        },
+        {
+          "q": "Do you make eggless cakes?",
+          "a": "Yes. Every flavour is available eggless at the same price."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.env
+# audit output
+seo-out/
+audit.json
+audit.md
+audit.html
+grid*.csv
+grid*.html

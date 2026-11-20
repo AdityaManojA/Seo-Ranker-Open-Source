@@ -1,0 +1,23 @@
+{
+  "_note": "Product tokens as published by each operator. purpose: training = builds models; search = builds an AI search index; user = fetches a page live because a person asked. Blocking 'search' or 'user' bots removes you from that assistant's answers; blocking 'training' bots does not. Verify against the operator docs before relying on this list: it changes.",
+  "crawlers": [
+    {"token": "GPTBot", "owner": "OpenAI", "purpose": "training", "tier": 1, "docs": "https://platform.openai.com/docs/bots"},
+    {"token": "OAI-SearchBot", "owner": "OpenAI", "purpose": "search", "tier": 1, "docs": "https://platform.openai.com/docs/bots"},
+    {"token": "ChatGPT-User", "owner": "OpenAI", "purpose": "user", "tier": 1, "docs": "https://platform.openai.com/docs/bots"},
+    {"token": "ClaudeBot", "owner": "Anthropic", "purpose": "training", "tier": 1, "docs": "https://support.claude.com/en/articles/8896518"},
+    {"token": "Claude-SearchBot", "owner": "Anthropic", "purpose": "search", "tier": 1, "docs": "https://support.claude.com/en/articles/8896518"},
+    {"token": "Claude-User", "owner": "Anthropic", "purpose": "user", "tier": 1, "docs": "https://support.claude.com/en/articles/8896518"},
+    {"token": "PerplexityBot", "owner": "Perplexity", "purpose": "search", "tier": 1, "docs": "https://docs.perplexity.ai/guides/bots"},
+    {"token": "Perplexity-User", "owner": "Perplexity", "purpose": "user", "tier": 1, "docs": "https://docs.perplexity.ai/guides/bots"},
+    {"token": "Google-Extended", "owner": "Google", "purpose": "training", "tier": 1, "docs": "https://developers.google.com/search/docs/crawling-indexing/google-common-crawlers"},
+    {"token": "Applebot-Extended", "owner": "Apple", "purpose": "training", "tier": 2, "docs": "https://support.apple.com/en-us/119829"},
+    {"token": "Amazonbot", "owner": "Amazon", "purpose": "search", "tier": 2, "docs": "https://developer.amazon.com/amazonbot"},
+    {"token": "meta-externalagent", "owner": "Meta", "purpose": "training", "tier": 2, "docs": "https://developers.facebook.com/docs/sharing/webmasters/web-crawlers"},
+    {"token": "DuckAssistBot", "owner": "DuckDuckGo", "purpose": "user", "tier": 2, "docs": "https://duckduckgo.com/duckduckgo-help-pages/results/duckassistbot"},
+    {"token": "MistralAI-User", "owner": "Mistral", "purpose": "user", "tier": 2, "docs": "https://docs.mistral.ai/robots"},
+    {"token": "CCBot", "owner": "Common Crawl", "purpose": "training", "tier": 3, "docs": "https://commoncrawl.org/ccbot"},
+    {"token": "Bytespider", "owner": "ByteDance", "purpose": "training", "tier": 3, "docs": ""},
+    {"token": "cohere-ai", "owner": "Cohere", "purpose": "training", "tier": 3, "docs": ""}
+  ],
+  "search_engines": ["Googlebot", "Bingbot", "DuckDuckBot", "YandexBot", "Baiduspider", "Applebot"]
+}
