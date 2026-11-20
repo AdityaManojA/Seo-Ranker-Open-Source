@@ -8,7 +8,7 @@ cd seo-ranker
 python -m unittest discover -s tests -v
 ```
 
-There is nothing to install. Python 3.9 or newer.
+There is nothing to install. Python 3.10 or newer.
 
 ## Ground rules
 

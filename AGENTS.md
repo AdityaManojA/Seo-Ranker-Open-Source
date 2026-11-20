@@ -34,7 +34,7 @@ This repository is an SEO toolkit: a Python command line tool (`seoranker/`, run
 ## Working on this repository
 
 - Standard library only. Do not add dependencies.
-- Python 3.9 compatible. Must run on Windows, macOS and Linux.
+- Python 3.10 compatible. Must run on Windows, macOS and Linux.
 - Every check lives in `REGISTRY` in `seoranker/checks.py`. A check returns
   `(status, evidence)` with status `pass`, `warn`, `fail` or `na`.
 - A check that cannot be measured returns `na`; it must never return `fail` or `pass` for

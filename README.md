@@ -28,7 +28,7 @@ project is built the other way round.
 |---|---|
 | Score | Computed by code from a published formula. Same site, same score |
 | Missing data | Excluded from the score and listed as "not measured". Never counted as zero, never guessed |
-| Setup | Python 3.9+. Nothing to install, nothing to sign up for |
+| Setup | Python 3.10+. Nothing to install, nothing to sign up for |
 | Platforms | Windows, macOS, Linux; the CI workflow runs the tests on all three |
 | Field-tested | Audited 30 public sites of every kind (news, docs, government, SaaS, shops, local businesses, portfolios). Every false positive found became a regression test |
 | Evidence | Every finding carries what was found, on which URLs, and the fix |
