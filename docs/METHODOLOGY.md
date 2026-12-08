@@ -53,7 +53,8 @@ is that they are fixed, visible in `seoranker/checks.py`, and applied by code.
 | Word count | 300 pass, 150 warn | A floor to catch empty pages, not a target. Google states no minimum |
 | Readability | Flesch reading ease 50; fails only below 30 with sentences averaging over 20 words | Flesch 1948 formula, English only; skipped for other languages. Technical vocabulary lowers the score without making text badly written, so short sentences cap the result at a warning |
 | Near-duplicate | Jaccard over 0.8 on 5-word shingles | Standard near-duplicate detection |
-| robots.txt | Longest match wins, Allow wins ties, case-insensitive agents, grouped agents | RFC 9309 |
+| robots.txt | Longest match wins, Allow wins ties, case-insensitive agents, grouped agents; rules match path plus query | RFC 9309 |
+| Crawl-delay | Obeyed from the applicable group, capped at 120 s between requests | Not in RFC 9309, but a site's stated wish. The cap is a judgement so a typo such as 86400 cannot stall an audit |
 | Sitemap | W3C datetime `lastmod`; no `priority` or `changefreq` generated | sitemaps.org; Google documents ignoring both |
 | hreflang | ISO 639-1 language, ISO 15924 script, ISO 3166-1 region | Google Search Central |
 | Schema required properties | Per type, in `data/schema_types.json` | Google's structured data documentation, schema.org |

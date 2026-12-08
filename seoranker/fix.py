@@ -41,11 +41,6 @@ NOT_FOUND_PAGE = """<!doctype html>
 """
 
 
-def _slug(url: str) -> str:
-    path = urlsplit(url).path.strip("/")
-    return re.sub(r"[^a-z0-9]+", "-", path.lower()).strip("-") or "home"
-
-
 def _status(audit: dict) -> dict:
     return {f["id"]: f for f in audit["findings"]}
 

@@ -30,7 +30,7 @@ from each and what this project does differently.
   - `9dbc67b` fix mode, rendering, Search Console, trend, new checks; data corrected
   - `e26198f` false positives found auditing 30 public sites
   - `2c5afd2` CI on Python 3.10 and 3.14
-- **Tests:** 53, all offline, `python -m unittest discover -s tests`. CI passes on
+- **Tests:** 56, all offline, `python -m unittest discover -s tests`. CI passes on
   Windows, macOS and Linux with Python 3.10 and 3.14.
 - **Plugin:** `claude plugin validate .` passes clean. A fresh headless session with
   `--plugin-dir` discovered all 22 skills and ran an audit through `seo-audit` correctly.

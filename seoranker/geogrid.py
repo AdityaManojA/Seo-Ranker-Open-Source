@@ -21,7 +21,6 @@ from html import escape
 from pathlib import Path
 from urllib.parse import quote_plus
 
-from .fetch import fetch
 
 NOT_FOUND = 21
 BANDS = [(3, "#1a7f4b", "1-3"), (7, "#6aa84f", "4-7"), (13, "#d99a00", "8-13"), (20, "#d2691e", "14-20"), (999, "#b33a3a", "20+")]

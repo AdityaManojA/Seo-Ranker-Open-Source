@@ -1,7 +1,6 @@
 """HTTP fetching with a recorded redirect chain. Standard library only."""
 from __future__ import annotations
 
-import gzip
 import http.client
 import ipaddress
 import socket
@@ -154,15 +153,17 @@ def fetch(url: str, *, method: str = "GET", timeout: float = 20, allow_private: 
         resp.close()
         enc = hdrs.get("content-encoding", "").lower()
         if enc in ("gzip", "deflate"):
-            # decompressobj tolerates a stream cut short by the size or time limit.
+            # decompressobj tolerates a stream cut short by the size or time limit; the
+            # output cap stops a small compressed body expanding into gigabytes.
             try:
                 d = zlib.decompressobj(16 + zlib.MAX_WBITS if enc == "gzip" else zlib.MAX_WBITS)
-                raw = d.decompress(raw)
+                raw = d.decompress(raw, max_bytes + 1)
             except zlib.error:
                 try:
-                    raw = zlib.decompressobj(-zlib.MAX_WBITS).decompress(raw)
+                    raw = zlib.decompressobj(-zlib.MAX_WBITS).decompress(raw, max_bytes + 1)
                 except zlib.error:
                     pass
+            res.truncated = res.truncated or len(raw) > max_bytes
         res.body = raw[:max_bytes]
         res.status, res.headers, res.final_url, res.size = status, hdrs, current, len(raw)
         res.text, res.declared_charset, res.decode_errors = _decode(raw[:max_bytes], hdrs.get("content-type", ""))

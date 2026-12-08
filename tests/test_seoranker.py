@@ -41,6 +41,18 @@ class RobotsTests(unittest.TestCase):
         self.assertTrue(r.blocks_everything("*"))
         self.assertTrue(r.allowed("Googlebot", "/"))
 
+    def test_query_string_rules_apply_to_crawl_targets(self):
+        r = robots.parse("User-agent: *\nDisallow: /*?sort=\n")
+        self.assertTrue(r.allowed("seo-ranker", audit.robots_target("https://x.example/shop")))
+        self.assertFalse(r.allowed("seo-ranker", audit.robots_target("https://x.example/shop?sort=price")))
+
+    def test_crawl_delay_follows_the_applicable_group(self):
+        self.assertEqual(robots.parse("User-agent: *\nCrawl-delay: 3\n").crawl_delay("seo-ranker"), 3.0)
+        r = robots.parse("User-agent: *\nCrawl-delay: 3\n\nUser-agent: seo-ranker\nAllow: /\n")
+        self.assertEqual(r.crawl_delay("seo-ranker"), 0.0)   # own group, no delay asked
+        self.assertEqual(robots.parse("User-agent: *\nCrawl-delay: soon\n").crawl_delay("x"), 0.0)
+        self.assertEqual(robots.parse("User-agent: *\nCrawl-delay: 99999\n").crawl_delay("x"), 120.0)
+
     def test_generated_file_round_trips(self):
         text = robots.generate("https://x.example/sitemap.xml", ["/admin"], block_training=True)
         r = robots.parse(text)
@@ -368,6 +380,34 @@ class WideRunRegressionTests(unittest.TestCase):
         cross = audit.cross_checks(pages, {}, {"link_checks": 0, "timeout": 5, "delay": 0, "allow_private": True, "start": "https://x.example/"}, False)
         self.assertNotEqual(cross["unique_titles"][0], "fail")
         self.assertNotEqual(cross["duplicate_content"][0], "fail")
+
+
+class FetchTests(unittest.TestCase):
+    def test_compressed_body_is_capped_after_decompression(self):
+        import gzip
+        from seoranker.fetch import fetch
+        bomb = gzip.compress(b"\0" * (20 * 1024 * 1024))   # ~20 KB on the wire, 20 MB inflated
+
+        class Bomb(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("Content-Length", str(len(bomb)))
+                self.end_headers()
+                self.wfile.write(bomb)
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Bomb)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            res = fetch(f"http://127.0.0.1:{server.server_address[1]}/", allow_private=True, max_bytes=1024 * 1024)
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertTrue(res.truncated)
+        self.assertLessEqual(len(res.body), 1024 * 1024)
 
 
 class EndToEndTests(unittest.TestCase):

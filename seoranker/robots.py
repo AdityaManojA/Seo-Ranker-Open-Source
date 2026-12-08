@@ -47,6 +47,16 @@ class Robots:
                     best_len, best_allow = length, allow
         return best_allow
 
+    def crawl_delay(self, agent: str) -> float:
+        """Seconds asked for by the group that applies to agent; 0 when none."""
+        agent = agent.lower()
+        value = self.crawl_delays.get(agent if self.has_group(agent) else "*", "")
+        try:
+            # shortcut: capped at 120 s so a typo like 86400 cannot hang an audit; raise if a real site needs more
+            return min(120.0, max(0.0, float(value)))
+        except ValueError:
+            return 0.0
+
     def blocks_everything(self, agent: str = "*") -> bool:
         return not self.allowed(agent, "/")
 

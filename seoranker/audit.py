@@ -35,14 +35,24 @@ def key(url: str) -> str:
     return p.netloc.lower().removeprefix("www.") + (p.path.rstrip("/") or "/") + ("?" + p.query if p.query else "")
 
 
+def robots_target(url: str) -> str:
+    """The part of a URL robots.txt rules match against: path plus query (RFC 9309)."""
+    p = urlsplit(url)
+    return (p.path or "/") + ("?" + p.query if p.query else "")
+
+
 def site_checks(home_url: str, home_res, home_page, opts: dict) -> tuple[dict, dict]:
     """Checks that are true of the whole site. Returns (results, context)."""
     out, ctx = {}, {}
     kw = {"timeout": opts["timeout"], "allow_private": opts["allow_private"]}
+
+    def get(url, **extra):  # every request to the site waits its turn, like the crawl
+        time.sleep(opts["delay"])
+        return fetch(url, **{**kw, **extra})
     base = origin(home_res.final_url)
     host = urlsplit(base).netloc
 
-    http = fetch("http://" + host + "/", **kw)
+    http = get("http://" + host + "/")
     if not home_res.final_url.startswith("https://"):
         out["https"] = ("fail", f"site is served from {home_res.final_url}")
     elif http.error:
@@ -54,7 +64,7 @@ def site_checks(home_url: str, home_res, home_page, opts: dict) -> tuple[dict, d
 
     alt_host = host[4:] if host.startswith("www.") else "www." + host
     if host.count(".") >= 1 and not re.fullmatch(r"[\d.:]+|localhost(:\d+)?", host):
-        alt = fetch(f"https://{alt_host}/", **kw)
+        alt = get(f"https://{alt_host}/")
         if alt.error and not host.startswith("www.") and host.count(".") >= 2:
             # a subdomain such as name.web.app or shop.example.com has no www twin to consolidate
             out["host_consolidation"] = ("na", f"{host} is a subdomain; no www variant exists")
@@ -80,7 +90,7 @@ def site_checks(home_url: str, home_res, home_page, opts: dict) -> tuple[dict, d
         mhost = urlsplit(m).netloc
         if mhost == host:
             continue
-        r = fetch(m, **kw)
+        r = get(m)
         checked.append(mhost)
         if r.error or r.status >= 400:
             continue  # not serving anything: nothing to consolidate
@@ -92,7 +102,7 @@ def site_checks(home_url: str, home_res, home_page, opts: dict) -> tuple[dict, d
     if checked:
         out["mirror_hosts"] = ("pass", "checked " + ", ".join(checked)) if not problems else ("fail", "; ".join(problems))
 
-    rb = fetch(base + "/robots.txt", **kw)
+    rb = get(base + "/robots.txt")
     robots = robots_mod.parse(rb.text if rb.ok and "<html" not in rb.text[:300].lower() else "")
     ctx["robots"] = robots
     if not rb.ok or "<html" in rb.text[:300].lower():
@@ -117,7 +127,7 @@ def site_checks(home_url: str, home_res, home_page, opts: dict) -> tuple[dict, d
             problems.append(f"robots.txt Sitemap line is not an absolute URL: {sm_url!r}")
             continue
         # The sitemap protocol allows 50 MB uncompressed per file.
-        sm = fetch(sm_url, max_bytes=52 * 1024 * 1024, timeout=max(kw["timeout"], 60), allow_private=kw["allow_private"])
+        sm = get(sm_url, max_bytes=52 * 1024 * 1024, timeout=max(kw["timeout"], 60))
         if sm.status in (401, 403, 429):
             partial.append(f"{sm_url} refused this crawler (HTTP {sm.status})")
             continue
@@ -156,7 +166,7 @@ def site_checks(home_url: str, home_res, home_page, opts: dict) -> tuple[dict, d
             problems.append("contains no URLs")
         out["sitemap"] = ("pass", f"{len(urls)} URLs") if not problems else ("warn", f"{len(urls)} URLs; " + "; ".join(problems[:3]))
 
-    probe = fetch(f"{base}/seo-ranker-404-probe-{uuid.uuid4().hex[:10]}", **kw)
+    probe = get(f"{base}/seo-ranker-404-probe-{uuid.uuid4().hex[:10]}")
     if probe.error and not probe.status:
         out["soft_404"] = ("na", probe.error)
     elif probe.status in (404, 410):
@@ -200,7 +210,7 @@ def site_checks(home_url: str, home_res, home_page, opts: dict) -> tuple[dict, d
         ev += f"; training crawlers blocked (a policy choice, not a defect): {', '.join(blocked_train)}"
     out["ai_search_bots"] = ("fail" if blocked_answer else "pass", ev)
 
-    ll = fetch(base + "/llms.txt", **kw)
+    ll = get(base + "/llms.txt")
     if not ll.ok or "<html" in ll.text[:300].lower():
         out["llms_txt"] = ("warn", "no /llms.txt")
     else:
@@ -224,7 +234,11 @@ def pagespeed(url: str, opts: dict) -> dict:
     if not res.ok:
         why = f"PageSpeed API returned HTTP {res.status or res.error}"
         return {"core_web_vitals": ("na", why), "lab_performance": ("na", why)}
-    data = json.loads(res.text)
+    try:
+        data = json.loads(res.text)
+    except ValueError:
+        why = "PageSpeed API returned a response that is not JSON"
+        return {"core_web_vitals": ("na", why), "lab_performance": ("na", why)}
     out = {}
     metrics = (data.get("loadingExperience") or {}).get("metrics") or {}
     rows, worst = [], "pass"
@@ -294,6 +308,8 @@ def cross_checks(pages: dict, ctx: dict, opts: dict, complete: bool) -> dict:
                 if key(a["abs"]) not in status and a["abs"] not in unknown:
                     unknown.append(a["abs"])
     timeouts = 0
+    rb = ctx.get("robots")
+    unknown = [l for l in unknown if rb is None or rb.allowed("seo-ranker", robots_target(l))]
     for link in unknown[: opts["link_checks"]]:
         if timeouts >= 3:
             break  # the server is not answering; do not spend minutes proving it
@@ -340,7 +356,7 @@ def crawl(start: str, home_res, ctx: dict, opts: dict, log) -> tuple[dict, bool]
         if key(url) in seen or parts.netloc.lower().removeprefix("www.") != host or SKIP_EXT.search(parts.path):
             continue
         seen.add(key(url))
-        if not robots.allowed("seo-ranker", parts.path or "/"):
+        if not robots.allowed("seo-ranker", robots_target(url)):
             continue
         time.sleep(opts["delay"])
         res = fetch(url, timeout=opts["timeout"], allow_private=opts["allow_private"])
@@ -380,6 +396,10 @@ def run(url: str, **options) -> dict:
     log(f"Auditing {home_res.final_url}")
 
     site_results, ctx = site_checks(start, home_res, home_page, opts)
+    asked = ctx["robots"].crawl_delay("seo-ranker")
+    if asked > opts["delay"]:
+        opts["delay"] = asked
+        log(f"  robots.txt asks for a Crawl-delay of {asked:g}s; waiting that long between requests")
     pages, complete = crawl(start, home_res, ctx, opts, log) if opts["max_pages"] > 1 else ({home_res.final_url: (home_res, home_page)}, False)
 
     per_page = {u: checks.page_checks(r, p, is_home=(u == home_res.final_url)) for u, (r, p) in pages.items()}
